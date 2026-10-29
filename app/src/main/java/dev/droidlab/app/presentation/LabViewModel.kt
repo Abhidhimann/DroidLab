@@ -1,0 +1,168 @@
+package dev.droidlab.app.presentation
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Application
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PersistableBundle
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.droidlab.app.graph
+import dev.droidlab.app.server.ServerState
+import dev.droidlab.app.service.LabAccessibilityService
+import dev.droidlab.app.service.LabForegroundService
+import dev.droidlab.app.tunnel.TunnelManager
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+class LabViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val app get() = getApplication<Application>()
+    private val graph = application.graph
+
+    private val _state = MutableStateFlow(LabState(portInput = graph.prefs.port.value.toString()))
+    val state: StateFlow<LabState> = _state.asStateFlow()
+
+    private val _effects = Channel<LabEffect>(Channel.BUFFERED)
+    val effects: Flow<LabEffect> = _effects.receiveAsFlow()
+
+    init {
+        viewModelScope.launch { graph.serverState.collect { s -> _state.update { it.copy(server = s) } } }
+        viewModelScope.launch { graph.tokens.token.collect { t -> _state.update { it.copy(token = t) } } }
+        viewModelScope.launch { graph.tokens.viewToken.collect { t -> _state.update { it.copy(viewToken = t) } } }
+        viewModelScope.launch { graph.allowlist.packages.collect { p -> _state.update { it.copy(allowlist = p.sorted()) } } }
+        viewModelScope.launch { graph.callLog.entries.collect { l -> _state.update { it.copy(log = l) } } }
+        viewModelScope.launch { graph.callLog.rejected.collect { r -> _state.update { it.copy(rejected = r) } } }
+        viewModelScope.launch { LabAccessibilityService.connected.collect { on -> _state.update { it.copy(accessibilityOn = on) } } }
+        viewModelScope.launch { graph.prefs.autoConfirmInstall.collect { on -> _state.update { it.copy(autoConfirmInstall = on) } } }
+        viewModelScope.launch { graph.tunnel.state.collect { t -> _state.update { it.copy(tunnel = t) } } }
+        viewModelScope.launch { graph.tunnel.log.collect { l -> _state.update { it.copy(tunnelLog = l.takeLast(TUNNEL_LOG_LINES)) } } }
+        viewModelScope.launch { graph.prefs.builtInTunnel.collect { on -> _state.update { it.copy(builtInTunnel = on) } } }
+        _state.update { it.copy(tunnelAvailable = graph.tunnel.isAvailable) }
+        refreshPermissions()
+    }
+
+    fun onIntent(intent: LabIntent) {
+        when (intent) {
+            LabIntent.StartServer -> startServer()
+            LabIntent.StopServer -> LabForegroundService.stop(app)
+            is LabIntent.PortChanged -> _state.update { it.copy(portInput = intent.value.filter(Char::isDigit).take(5), portError = null) }
+            LabIntent.ToggleTokenVisible -> _state.update { it.copy(tokenVisible = !it.tokenVisible) }
+            LabIntent.CopyToken -> copy("DEVICE_LAB_TOKEN", graph.tokens.token.value, sensitive = true)
+            LabIntent.CopyViewToken -> copy("Live view token", graph.tokens.viewToken.value, sensitive = true)
+            LabIntent.RotateToken -> {
+                graph.tokens.rotate()
+                emit(LabEffect.Toast("Both tokens rotated; links and .env lines handed out so far no longer work"))
+            }
+            LabIntent.CopyTunnelCommand -> copy("Tunnel command", _state.value.tunnelCommand, sensitive = false)
+            LabIntent.CopyTunnelUrl -> tunnelUrl()?.let { copy("DEVICE_LAB_URL", it, sensitive = false) }
+            LabIntent.CopyEnv -> tunnelUrl()?.let { url ->
+                // The .env format the cloud environment's variables box takes.
+                copy("DEVICE_LAB_URL and DEVICE_LAB_TOKEN", "DEVICE_LAB_URL=$url\nDEVICE_LAB_TOKEN=${graph.tokens.token.value}", sensitive = true)
+            }
+            LabIntent.CopyLiveView -> liveViewUrl()?.let { copy("Live view link", it, sensitive = true) }
+            LabIntent.ShareLiveView -> liveViewUrl()?.let { url ->
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
+                emit(LabEffect.Launch(Intent.createChooser(send, "Share live view link")))
+            }
+            is LabIntent.SetBuiltInTunnel -> setBuiltInTunnel(intent.enabled)
+            is LabIntent.NewPackageChanged -> _state.update { it.copy(newPackage = intent.value.trim(), newPackageError = null) }
+            LabIntent.AddPackage -> addPackage()
+            is LabIntent.RemovePackage -> graph.allowlist.remove(intent.pkg)
+            is LabIntent.SetAutoConfirmInstall -> graph.prefs.setAutoConfirmInstall(intent.enabled)
+            LabIntent.ClearLog -> graph.callLog.clear()
+            LabIntent.RefreshPermissions -> refreshPermissions()
+            LabIntent.OpenAccessibilitySettings -> emit(LabEffect.Launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+            LabIntent.OpenAppInfo -> emit(LabEffect.Launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri())))
+            LabIntent.OpenInstallSources -> emit(LabEffect.Launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri())))
+            LabIntent.RequestBatteryExemption -> requestBatteryExemption()
+            LabIntent.RequestNotifications -> emit(LabEffect.RequestNotificationPermission)
+        }
+    }
+
+    private fun startServer() {
+        val port = _state.value.portInput.toIntOrNull()
+        if (port == null || port !in 1024..65535) {
+            _state.update { it.copy(portError = "Use a port from 1024 to 65535") }
+            return
+        }
+        graph.prefs.setPort(port)
+        if (!_state.value.notificationsAllowed) emit(LabEffect.RequestNotificationPermission)
+        LabForegroundService.start(app)
+    }
+
+    private fun tunnelUrl(): String? = (_state.value.tunnel as? TunnelManager.State.Running)?.url
+
+    /** The view token travels in the URL fragment: browsers never send it to the server or to Cloudflare. */
+    private fun liveViewUrl(): String? = tunnelUrl()?.let { "$it/view#${graph.tokens.viewToken.value}" }
+
+    /** Applies right away when the server is running. */
+    private fun setBuiltInTunnel(enabled: Boolean) {
+        graph.prefs.setBuiltInTunnel(enabled)
+        val running = graph.serverState.value as? ServerState.Running ?: return
+        viewModelScope.launch { if (enabled) graph.tunnel.start(running.port) else graph.tunnel.stop() }
+    }
+
+    private fun addPackage() {
+        val pkg = _state.value.newPackage
+        if (graph.allowlist.add(pkg)) {
+            _state.update { it.copy(newPackage = "", newPackageError = null) }
+        } else {
+            _state.update { it.copy(newPackageError = "Not allowed: invalid name, DroidLab itself, or a system helper (Settings, installer, permissions)") }
+        }
+    }
+
+    // ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS is fine here: this app must keep a server alive.
+    @SuppressLint("BatteryLife")
+    private fun requestBatteryExemption() {
+        emit(LabEffect.Launch(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri())))
+    }
+
+    private fun refreshPermissions() {
+        val notifications = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        _state.update {
+            it.copy(
+                canInstallPackages = app.packageManager.canRequestPackageInstalls(),
+                batteryUnrestricted = app.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(app.packageName),
+                notificationsAllowed = notifications,
+            )
+        }
+    }
+
+    private fun copy(label: String, text: String, sensitive: Boolean) {
+        val clip = ClipData.newPlainText(label, text)
+        if (sensitive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // Keeps the token out of the clipboard preview overlay.
+            clip.description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        }
+        app.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+        // Android 13+ shows its own "copied" confirmation.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) emit(LabEffect.Toast("$label copied"))
+    }
+
+    private fun packageUri() = Uri.fromParts("package", app.packageName, null)
+
+    private fun emit(effect: LabEffect) {
+        _effects.trySend(effect)
+    }
+
+    private companion object {
+        const val TUNNEL_LOG_LINES = 6
+    }
+}

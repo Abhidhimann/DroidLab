@@ -1,0 +1,51 @@
+name: Emulator security check
+
+# Runs scripts/security-check.sh against the debug build on an x86_64 emulator (the built-in tunnel is arm64
+# only and isn't needed for these checks). Manual and weekly: emulator jobs are slow and occasionally flaky.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"
+
+jobs:
+  security-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :app:assembleDebug
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: |
+            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell svc power stayon true
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            adb shell am start -n dev.droidlab.app/.MainActivity --ez droidlab.debug.start_server true --ez droidlab.debug.export_token true
+            sleep 8
+            # The service only binds reliably once the app has run; writing the setting straight after install can be ignored.
+            adb shell settings put secure enabled_accessibility_services none
+            sleep 1
+            adb shell settings put secure enabled_accessibility_services dev.droidlab.app/dev.droidlab.app.service.LabAccessibilityService
+            adb shell settings put secure accessibility_enabled 1
+            sleep 4
+            adb shell input keyevent KEYCODE_HOME
+            adb forward tcp:8000 tcp:8000
+            export DEVICE_LAB_URL=http://localhost:8000
+            export DEVICE_LAB_TOKEN="$(adb shell run-as dev.droidlab.app cat files/debug-token.txt | head -1 | tr -d '\r')"
+            adb shell dumpsys accessibility | grep -q "label=DroidLab" || { echo "accessibility service not bound"; exit 1; }
+            ANDROID_SERIAL=emulator-5554 scripts/security-check.sh --heavy
