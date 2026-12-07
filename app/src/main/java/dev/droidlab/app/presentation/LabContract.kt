@@ -58,6 +58,7 @@ sealed interface LabIntent {
     data object OpenInstallSources : LabIntent
     data object RequestBatteryExemption : LabIntent
     data object RequestNotifications : LabIntent
+    data object OpenSource : LabIntent
 }
 
 sealed interface LabEffect {

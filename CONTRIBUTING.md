@@ -54,6 +54,12 @@ are `LabException(status, code, message)`; messages must never contain the token
 Add a unit test for parser or selector changes (`app/src/test`), and a case to `scripts/security-check.sh` for
 anything that touches auth or the allowlist.
 
+## Licence of contributions
+
+DroidLab is AGPL-3.0-only. By sending a pull request you agree that your contribution is licensed under the
+same terms. The author may later ask contributors of substantial changes to sign a contributor licence
+agreement, so that the project can also be offered under other terms (see the README's Licence section).
+
 ## Releasing
 
 Releases are signed APKs on GitHub Releases, built by `.github/workflows/release.yml` on a `v*` tag.
@@ -69,5 +75,13 @@ Add repository secrets `DROIDLAB_KEYSTORE_BASE64`, `DROIDLAB_KEYSTORE_PASSWORD`,
 `DROIDLAB_KEY_PASSWORD`. Keep the keystore file out of the repo (it's gitignored) and back it up: users can only
 update over an APK signed with the same key.
 
-Then: bump `versionCode` and `versionName` in `app/build.gradle.kts`, tag `vX.Y.Z`, push the tag. The workflow
-attaches `droidlab-vX.Y.Z.apk` and its SHA-256 to the release.
+Then:
+
+1. Bump `versionCode` and `versionName` in `app/build.gradle.kts` (the tag must match `versionName`).
+2. Add a `## vX.Y.Z` section to `CHANGELOG.md`: it becomes the release notes.
+3. Merge to `master`, then tag that commit and push the tag:
+   `git tag -a vX.Y.Z -m "DroidLab vX.Y.Z" && git push origin vX.Y.Z`
+
+The workflow checks the secrets, the tag and the changelog first, then attaches `droidlab-vX.Y.Z.apk` and its
+SHA-256 to the release. GitHub adds the source archives, which together with the licence satisfy AGPL's
+source requirement for the APK.

@@ -20,6 +20,11 @@ android {
         versionName = "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // AGPL-3.0 §13: the server offers its users the source of the version they talk to. A fork that changes
+        // the code must point this at its own source.
+        buildConfigField("String", "SOURCE_URL", "\"https://github.com/Abhidhimann/Pocket-Lab\"")
+        buildConfigField("String", "LICENSE", "\"AGPL-3.0-only\"")
     }
 
     // Release signing comes from the environment (CI secrets or a local shell), never from a file in the repo.

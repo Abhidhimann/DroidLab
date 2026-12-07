@@ -208,5 +208,18 @@ DNS on Android. See [CONTRIBUTING.md](CONTRIBUTING.md) for the layout, tests and
 
 ## Licence
 
-Apache-2.0. See [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Not affiliated with
-Cloudflare, Google or Anthropic.
+Copyright (C) 2026 Abhishek.
+
+DroidLab is free software: you can redistribute it and/or modify it under the terms of the
+[GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only). It comes with no warranty.
+
+In short: use it freely, for any purpose. If you distribute DroidLab, or a modified version, you must give the
+recipients its source under the same licence. If you run a modified version that people use over a network
+(the agent API, `/mcp`, the live view), you must offer those users the source of that version; the server
+already does this at `GET /` and in its MCP instructions, so a fork has to point `SOURCE_URL` in
+`app/build.gradle.kts` at its own source.
+
+For use under other terms (for example inside a closed-source product or service), contact the author.
+
+Third-party components keep their own licences: see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Not
+affiliated with Cloudflare, Google or Anthropic.

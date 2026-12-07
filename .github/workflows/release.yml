@@ -17,6 +17,22 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      # Fail in seconds, with a reason, instead of after a build: missing secrets, a tag that doesn't match the
+      # app's versionName, or no changelog section to use as release notes.
+      - name: Check secrets, version and changelog
+        env:
+          HAS_KEYSTORE: ${{ secrets.DROIDLAB_KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PASSWORD: ${{ secrets.DROIDLAB_KEYSTORE_PASSWORD != '' }}
+          HAS_ALIAS: ${{ secrets.DROIDLAB_KEY_ALIAS != '' }}
+          HAS_KEY_PASSWORD: ${{ secrets.DROIDLAB_KEY_PASSWORD != '' }}
+        run: |
+          for s in HAS_KEYSTORE HAS_STORE_PASSWORD HAS_ALIAS HAS_KEY_PASSWORD; do
+            [ "${!s}" = "true" ] || { echo "::error::repository secret for $s is not set (see CONTRIBUTING.md, Releasing)"; exit 1; }
+          done
+          version=$(sed -nE 's/^ *versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::tag $GITHUB_REF_NAME doesn't match versionName $version"; exit 1; }
+          awk -v tag="## $GITHUB_REF_NAME" '$0 == tag {on=1; next} /^## / {on=0} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || { echo "::error::CHANGELOG.md has no '## $GITHUB_REF_NAME' section"; exit 1; }
       - name: Restore the signing keystore from secrets
         run: echo "$DROIDLAB_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
         env:
@@ -38,4 +54,4 @@ jobs:
           files: |
             droidlab-${{ github.ref_name }}.apk
             droidlab-${{ github.ref_name }}.apk.sha256
-          generate_release_notes: true
+          body_path: ${{ runner.temp }}/notes.md

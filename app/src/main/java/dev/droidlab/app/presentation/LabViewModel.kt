@@ -14,8 +14,10 @@ import android.os.PersistableBundle
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.droidlab.app.BuildConfig
 import dev.droidlab.app.graph
 import dev.droidlab.app.server.ServerState
 import dev.droidlab.app.service.LabAccessibilityService
@@ -117,6 +119,7 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
             LabIntent.OpenInstallSources -> emit(LabEffect.Launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri())))
             LabIntent.RequestBatteryExemption -> requestBatteryExemption()
             LabIntent.RequestNotifications -> emit(LabEffect.RequestNotificationPermission)
+            LabIntent.OpenSource -> emit(LabEffect.Launch(Intent(Intent.ACTION_VIEW, BuildConfig.SOURCE_URL.toUri())))
         }
     }
 

@@ -36,6 +36,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import dev.droidlab.app.BuildConfig
 import dev.droidlab.app.core.CallLog
 import dev.droidlab.app.server.ServerState
 import dev.droidlab.app.tunnel.TunnelManager
@@ -71,6 +72,7 @@ fun LabScreen(state: LabState, onIntent: (LabIntent) -> Unit) {
                 item { Text("No calls yet.", style = MaterialTheme.typography.bodySmall) }
             }
             items(state.log, key = { "${it.timeMillis}-${it.path}-${it.hashCode()}" }) { LogRow(it) }
+            item { AboutRow(onIntent) }
         }
     }
 }
@@ -302,6 +304,19 @@ private fun LogRow(entry: CallLog.Entry) {
             fontFamily = FontFamily.Monospace,
             modifier = Modifier.weight(1f),
         )
+    }
+}
+
+/** AGPL-3.0: the app says what it is licensed under and where its source is. */
+@Composable
+private fun AboutRow(onIntent: (LabIntent) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "DroidLab ${BuildConfig.VERSION_NAME} · free software under ${BuildConfig.LICENSE}, with no warranty",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = { onIntent(LabIntent.OpenSource) }) { Text("Source") }
     }
 }
 

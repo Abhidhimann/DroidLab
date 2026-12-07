@@ -1,12 +1,16 @@
 package dev.droidlab.app.mcp
 
+import dev.droidlab.app.BuildConfig
+
 /**
  * What an agent needs to know to drive the phone, served by the phone itself: as the MCP `instructions`
  * and at `GET /guide`. Projects need no skill or script of their own, and the text always matches the
  * installed version.
  */
 object AgentGuide {
-    val TEXT = """
+    val TEXT = TEXT_BODY + "\n\nDroidLab ${BuildConfig.VERSION_NAME} is free software under ${BuildConfig.LICENSE}; source: ${BuildConfig.SOURCE_URL}"
+
+    private val TEXT_BODY get() = """
         DroidLab drives one real Android phone through its accessibility service: install the app under test,
         launch it, read the screen, tap, type, swipe and run Maestro-style flows.
 
