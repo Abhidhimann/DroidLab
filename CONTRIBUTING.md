@@ -6,9 +6,10 @@
 app/src/main/java/dev/droidlab/app/
   AppGraph.kt                 hand-wired singletons (no DI framework)
   core/                       prefs, call log, LabException (API errors)
-  security/                   TokenStore (bearer + view token), PackageAllowlist
+  security/                   TokenStore (bearer + view token), PackageAllowlist, UploadTickets
   service/                    LabForegroundService (server lifetime), LabAccessibilityService (screen access)
   server/                     LabServer (Ktor CIO, auth), routes/ (one file per route group), ApiSupport
+  mcp/                        McpHandler (JSON-RPC, no Android types), DeviceTools (the tools), AgentGuide
   device/                     DeviceController (allowlist checks, taps, waits), UiTreeBuilder, Screenshotter,
                               TextInput, Gestures, ApkInstaller, SettingsAutomation
   flow/                       FlowParser (Maestro subset), FlowRunner, RunStore
@@ -19,7 +20,8 @@ scripts/                      lab.sh (agent side), security-check.sh (black-box 
 ```
 
 `DeviceController` is the only place that decides what the agent may see or touch; keep every new route behind
-it. Anything that reads the screen must go through the allowlist checks there.
+it. A new action gets a REST route and an MCP tool calling the same code, and a line in `AgentGuide` if the
+agent needs to know when to use it. Anything that reads the screen must go through the allowlist checks there.
 
 ## Build and test
 

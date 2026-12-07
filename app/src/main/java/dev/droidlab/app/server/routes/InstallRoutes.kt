@@ -3,9 +3,11 @@ package dev.droidlab.app.server.routes
 import android.content.Context
 import dev.droidlab.app.AppGraph
 import dev.droidlab.app.core.LabException
+import dev.droidlab.app.security.UploadTickets
 import dev.droidlab.app.server.receiveToFile
 import dev.droidlab.app.server.requiredQuery
 import dev.droidlab.app.server.respondOk
+import io.ktor.server.application.ApplicationCall
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +50,7 @@ fun Route.installRoutes(context: Context, graph: AppGraph) {
         return mapOf("package" to result.packageName, "versionCode" to result.versionCode, "versionName" to result.versionName)
     }
 
-    post("/install") {
+    suspend fun installBody(call: ApplicationCall) {
         // Leftovers from a run killed mid-install (e.g. the app was updated).
         withContext(Dispatchers.IO) { pruneStale(uploads) }
         val apk = File(uploads, "${UUID.randomUUID()}.apk")
@@ -61,6 +63,20 @@ fun Route.installRoutes(context: Context, graph: AppGraph) {
             }
         }
         call.respondOk(result)
+    }
+
+    post("/install") { installBody(call) }
+
+    /**
+     * The MCP install_apk tool's one-time URL. The bearer check skips this path (LabServer), so the ticket is
+     * redeemed here, before a byte of the body is read: a wrong ticket costs the caller nothing but a 401.
+     */
+    post("/install/upload/{ticket}") {
+        val ticket = call.parameters["ticket"].orEmpty()
+        if (!UploadTickets.SHAPE.matches(ticket) || !graph.uploadTickets.redeem(ticket)) {
+            throw LabException(401, "unauthorized", "unknown, used or expired upload ticket; call install_apk again")
+        }
+        installBody(call)
     }
 
     post("/install/chunk") {

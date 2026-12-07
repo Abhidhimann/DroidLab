@@ -7,8 +7,9 @@ which parts, what it does not protect against, and how to report a problem.
 
 | Who | What they can do | What stops them |
 |---|---|---|
-| Anyone who learns the tunnel URL | `GET /` (endpoint list, version). Everything else is 401. | A 256-bit random bearer token, compared in constant time. Rejected calls are counted on the owner's screen. Bodies are never read before the token check. |
+| Anyone who learns the tunnel URL | `GET /` (endpoint list, version). Everything else, `/mcp` included, is 401. | A 256-bit random bearer token, compared in constant time. Rejected calls are counted on the owner's screen. Bodies are never read before the token check. |
 | A token holder (the agent, or a leaked token) | See and drive **allowlisted apps only**: install and launch them, read their UI tree and screenshots, tap, type, swipe, run flows, force-stop and clear their data. | The allowlist (empty by default). Anything else in front returns 403 without naming the app; screenshots refuse other apps' windows and black out system windows and the keyboard; typing checks the focused field's owner; taps must land on an allowlisted window. Settings, the installer and permission dialogs can never be allowlisted, so the agent can't grant permissions, enable services or change device settings. First installs need the owner's tap. One request at a time; upload sizes, body sizes, regex time and parser depth are capped. |
+| A holder of a one-time upload URL (`install_apk`) | One `POST` of an APK, within 10 minutes, installed under exactly the same rules as `/install`. | The ticket in the URL is 256 random bits, single use (spent before the body is read, whatever the outcome), in memory only, at most 8 open, and dropped on **Rotate** or a restart. It is redacted from the call log. |
 | A holder of the live-view token | Watch frames and read status, with the same allowlist and redaction. | The view token is only accepted on `/view/*`. |
 | Another app on the same phone | Reach 127.0.0.1:8000 (needs the token), read the tunnel hostname from cloudflared's metrics port (127.0.0.1:20241), and reach the quick-tunnel relay port for the few seconds it exists at start. | The token. The relay accepts one bounded request and closes once the tunnel is registered. |
 | A malicious APK offered as "the app under test" | Install only if its package name is on the allowlist, and only with the owner's tap if that package isn't installed yet; Android enforces the signing key on updates. | Allowlist, first-install gate, platform signature check. |
@@ -41,5 +42,9 @@ reproduce. You'll get an acknowledgement within a week.
   transfer are excluded. Rotation replaces both tokens.
 - The server binds 127.0.0.1 only (Ktor CIO). No CORS plugin, so browsers can't send the Authorization header
   cross-origin.
+- MCP (`POST /mcp`) is a second front door to the same code: tools call the same `DeviceController` methods as
+  the REST routes, so the allowlist, the device lock and the limits are shared. It refuses any request with an
+  `Origin` header (DNS-rebinding guard; agents' MCP clients don't send one), and tool errors never include
+  exception text.
 - Accessibility windows, not just the active window, decide what is visible and touchable.
 - `scripts/security-check.sh` exercises the boundaries black-box; keep it green.

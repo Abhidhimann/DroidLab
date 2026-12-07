@@ -42,20 +42,53 @@ vendor-independent. Needs Android 11+ and, for the built-in tunnel, a 64-bit ARM
 
 ## Connect an agent
 
-In DroidLab, **Copy .env** puts these on the clipboard:
+DroidLab is an [MCP](https://modelcontextprotocol.io) server: `https://<tunnel>/mcp`, with the same bearer token
+as the rest of the API. Register it **once for your user**, not per project: every project, in any repo, then
+sees the phone's tools (`status`, `install_apk`, `launch_app`, `tap`, `type_text`, `wait_for`, `screenshot`,
+`hierarchy`, `run_flow`, …), and the server's instructions teach the agent the rules. No skill, script or file
+needs to live in the app's repo.
+
+**Claude Code on your computer.** In DroidLab, **Copy MCP command**, and run it once in a terminal:
+
+```sh
+claude mcp add --transport http --scope user droidlab https://<random>.trycloudflare.com/mcp --header "Authorization: Bearer <token>"
+```
+
+**Other MCP clients** (Cursor, Codex, …): **Copy MCP JSON** gives the `mcpServers` entry they take.
+
+**Claude Code on the web.** Environment settings → *Network access* → *Custom* → add `*.trycloudflare.com` with
+"Also include default list" ticked; *Environment variables* → paste the two lines from **Copy .env**:
 
 ```
 DEVICE_LAB_URL=https://<random>.trycloudflare.com
 DEVICE_LAB_TOKEN=<token>
 ```
 
-Give them to the agent through its environment settings, not through chat; if the token ever lands in a
-chat, tap **Rotate**. The URL changes every time the server starts.
+and register the server from the environment's setup script, which runs before every session whatever the repo:
 
-For **Claude Code on the web**: environment selector → your environment's settings → *Environment variables*
-(paste the two lines) and *Network access* → *Custom* → add `*.trycloudflare.com` with "Also include default
-list" ticked. Start a new session afterwards (running sessions keep old values). Copy `scripts/lab.sh` into the
-agent's repo; it wraps `curl` with the token:
+```sh
+claude mcp add --transport http --scope user droidlab '${DEVICE_LAB_URL}/mcp' --header 'Authorization: Bearer ${DEVICE_LAB_TOKEN}'
+```
+
+The single quotes matter: Claude Code expands `${VAR}` in MCP server settings when it starts, so the setup
+script never needs the token. Start a new session after changing either (running sessions keep old values).
+
+Give the token to the agent through these settings, not through chat; if it ever lands in a chat, tap **Rotate**.
+The quick-tunnel URL changes every time the server starts, so update the URL (or rerun the command) after a
+restart.
+
+**Installing builds over MCP.** A tool call can't carry a 50 MB file, so `install_apk` returns a one-time URL and
+the agent uploads with curl from its shell. The URL works once, expires after 10 minutes, can do nothing but
+install, and is dropped on **Rotate**; it never shows in the call log.
+
+Updates are silent only when every build is signed with the same key. Give cloud builds a stable debug keystore
+(for example base64 in an environment variable, decoded by a `SessionStart` hook), or installs fail with
+`signature_mismatch`.
+
+### Without MCP
+
+Every tool is also a plain HTTP route (below), and `GET /guide` returns the same instructions as text. Copy
+`scripts/lab.sh` into the agent's repo; it wraps `curl` with the token:
 
 ```sh
 scripts/lab.sh GET /devices
@@ -65,10 +98,6 @@ scripts/lab.sh POST /wait -d '{"text":"Home","timeout":8000}'
 scripts/lab.sh GET "/screenshot?scale=0.5" -o shot.png
 scripts/lab.sh POST /flow --data-binary @flow.yaml
 ```
-
-Updates are silent only when every build is signed with the same key. Give cloud builds a stable debug keystore
-(for example base64 in an environment variable, decoded by a `SessionStart` hook), or installs fail with
-`signature_mismatch`.
 
 ## Live view
 
@@ -80,8 +109,8 @@ redaction apply. **Rotate** replaces both tokens.
 
 ## API
 
-Every route except `GET /` and the `GET /view` page needs `Authorization: Bearer <token>` (the `/view/*` data
-routes also take the view token). Errors are `{"ok":false,"error":"…","code":"…"}`.
+Every route except `GET /`, the `GET /view` page and the one-time upload URL needs `Authorization: Bearer <token>`
+(the `/view/*` data routes also take the view token). Errors are `{"ok":false,"error":"…","code":"…"}`.
 
 | Route | Body / query | Result |
 |---|---|---|
@@ -101,6 +130,9 @@ routes also take the view token). Errors are `{"ok":false,"error":"…","code":"
 | `POST /wait` | `{"text":"Home","timeout":8000,"visible":true}` | 200, or 408 on timeout |
 | `POST /flow` | flow file as body or multipart | `{"passed","seconds","run_id","output","artifacts":["/runs/<id>/1-home.png"]}` |
 | `GET /runs/<id>/<file>` | | artifact bytes |
+| `POST /mcp` | JSON-RPC | MCP, Streamable HTTP, stateless (no sessions, no SSE; `GET /mcp` is 405). Rejects requests with an `Origin` header |
+| `POST /install/upload/<ticket>` | raw APK | like `/install`; the one-time ticket from `install_apk` replaces the bearer token |
+| `GET /guide` | | the agent instructions, as text |
 | `GET /view`, `GET /view/status`, `GET /view/screenshot` | | the live view |
 
 Text selectors are Maestro-style: equal to, or **full-match regex** of, the node's text, content description or

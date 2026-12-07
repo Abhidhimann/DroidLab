@@ -8,7 +8,9 @@ import dev.droidlab.app.core.LabException
 import dev.droidlab.app.server.routes.flowRoutes
 import dev.droidlab.app.server.routes.infoRoutes
 import dev.droidlab.app.server.routes.inputRoutes
+import dev.droidlab.app.server.routes.MCP_LOG_LABEL
 import dev.droidlab.app.server.routes.installRoutes
+import dev.droidlab.app.server.routes.mcpRoutes
 import dev.droidlab.app.server.routes.screenRoutes
 import dev.droidlab.app.server.routes.viewRoutes
 import io.ktor.http.HttpHeaders
@@ -78,7 +80,8 @@ class LabServer(private val context: Context, private val graph: AppGraph) {
                         CallLog.Entry(
                             timeMillis = started,
                             method = call.request.httpMethod.value,
-                            path = call.request.uri.take(200).replace(NON_PRINTABLE, "?"),
+                            path = (call.attributes.getOrNull(MCP_LOG_LABEL)?.let { "/mcp $it" } ?: redactTickets(call.request.uri))
+                                .take(200).replace(NON_PRINTABLE, "?"),
                             status = status,
                             durationMs = System.currentTimeMillis() - started,
                         )
@@ -89,7 +92,9 @@ class LabServer(private val context: Context, private val graph: AppGraph) {
 
         intercept(ApplicationCallPipeline.Plugins) {
             val path = call.request.path()
-            val open = call.request.httpMethod == HttpMethod.Get && (path == "/" || path == "/view")
+            val open = (call.request.httpMethod == HttpMethod.Get && (path == "/" || path == "/view")) ||
+                // The one-time upload ticket in the path is the credential; the route redeems it before reading the body.
+                (call.request.httpMethod == HttpMethod.Post && UPLOAD_PATH.matches(path))
             if (!open) {
                 val header = call.request.headers[HttpHeaders.Authorization].orEmpty()
                 val token = header.removePrefix("Bearer ").takeIf { header.startsWith("Bearer ") }
@@ -110,12 +115,17 @@ class LabServer(private val context: Context, private val graph: AppGraph) {
             installRoutes(context, graph)
             flowRoutes(graph)
             viewRoutes(context, graph)
+            mcpRoutes(context, graph)
         }
     }
+
+    /** The call log is shown on screen and in the live view: one-time upload tickets don't belong there. */
+    private fun redactTickets(uri: String) = uri.replace(Regex("^/install/upload/[^?]*"), "/install/upload/***")
 
     private companion object {
         const val TAG = "LabServer"
         const val HOST = "127.0.0.1"
         val NON_PRINTABLE = Regex("[^\\x20-\\x7E]")
+        val UPLOAD_PATH = Regex("/install/upload/[A-Za-z0-9_-]{43}")
     }
 }

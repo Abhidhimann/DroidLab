@@ -10,6 +10,7 @@ import dev.droidlab.app.flow.FlowRunner
 import dev.droidlab.app.flow.RunStore
 import dev.droidlab.app.security.PackageAllowlist
 import dev.droidlab.app.security.TokenStore
+import dev.droidlab.app.security.UploadTickets
 import dev.droidlab.app.server.ServerState
 import dev.droidlab.app.tunnel.TunnelManager
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,4 +31,5 @@ class AppGraph(context: Context) {
     val runs = RunStore(app)
     val flows = FlowRunner(device, settingsAutomation, runs)
     val tunnel = TunnelManager(app)
+    val uploadTickets = UploadTickets()
 }

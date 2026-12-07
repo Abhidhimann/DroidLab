@@ -38,6 +38,39 @@ check "HEAD /status"              401 "$(code -I "$U/status")"
 check "OPTIONS /status"           401 "$(code -X OPTIONS "$U/status")"
 check "TRACE /status"             401 "$(code -X TRACE "$U/status")"
 check "GET /?x (open route)"      200 "$(code "$U/?x=1")"
+check "POST /mcp without token"   401 "$(code -X POST "$U/mcp" -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')"
+check "GET /guide without token"  401 "$(code "$U/guide")"
+FAKE_TICKET=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n')
+check "upload, made-up ticket"    401 "$(code -X POST "$U/install/upload/$FAKE_TICKET" -d x)"
+check "upload, short ticket"      401 "$(code -X POST "$U/install/upload/abc" -d x)"
+check "upload ticket + ../ path"  401 "$(code --path-as-is -X POST "$U/install/upload/$FAKE_TICKET/../../install" -d x)"
+check "GET upload URL"            401 "$(code "$U/install/upload/$FAKE_TICKET")"
+
+echo "== MCP =="
+mcp() { curl -s -m 60 -X POST -H "$A" -H "Content-Type: application/json" "$U/mcp" -d "$1"; }
+check "POST /mcp with Origin"     403 "$(code -X POST -H "$A" -H "Origin: https://evil.example" "$U/mcp" -d '{"jsonrpc":"2.0","id":1,"method":"ping"}')"
+check "POST /mcp invalid JSON"    400 "$(code -X POST -H "$A" "$U/mcp" -d '{"jsonrpc":')"
+check "POST /mcp 30k-deep JSON"   200 "$(code -X POST -H "$A" "$U/mcp" --data-binary @<(python3 -c "print('['*30000 + ']'*30000)"))"
+echo "   alive: $(alive)"
+R=$(mcp '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"security-check","version":"1"}}}')
+check "MCP initialize"            2025-06-18 "$(echo "$R" | python3 -c "import json,sys; print(json.load(sys.stdin)['result']['protocolVersion'])" 2>/dev/null)"
+check "MCP tools/list count"      14 "$(mcp '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | python3 -c "import json,sys; print(len(json.load(sys.stdin)['result']['tools']))" 2>/dev/null)"
+R=$(mcp '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"status"}}')
+echo "$R" | grep -q 'accessibility' && check "MCP status" ok ok || check "MCP status" ok "$(echo "$R" | head -c 100)"
+echo "$R" | grep -q -- "$T" && check "token in MCP status" absent PRESENT || check "token in MCP status" absent absent
+# One-time install URL: garbage is rejected after the ticket is redeemed, and the same URL never works twice.
+UPLOAD=$(mcp '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"install_apk","arguments":{"path":"x.apk"}}}' \
+  | python3 -c "import json,re,sys; t=json.load(sys.stdin)['result']['content'][0]['text']; print(re.search(r\"'(https?://[^']+/install/upload/[A-Za-z0-9_-]{43})'\", t).group(1))" 2>/dev/null)
+UPLOAD_PATH=${UPLOAD#*://*/}
+check "install_apk gives a URL"   yes "$([ -n "$UPLOAD_PATH" ] && echo yes || echo no)"
+check "ticket upload, garbage"    400 "$(code -X POST "$U/$UPLOAD_PATH" --data-binary @<(head -c 4096 /dev/urandom))"
+check "ticket reused"             401 "$(code -X POST "$U/$UPLOAD_PATH" --data-binary @<(head -c 4096 /dev/urandom))"
+check "GET /mcp (no SSE stream)"  405 "$(code -H "$A" "$U/mcp")"
+check "notification -> 202"       202 "$(code -X POST -H "$A" "$U/mcp" -d '{"jsonrpc":"2.0","method":"notifications/initialized"}')"
+R=$(mcp '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"run_artifact","arguments":{"run_id":"..","file":"..%2Ftoken"}}}')
+echo "$R" | grep -q '"isError":true' && check "MCP run_artifact traversal" refused refused || check "MCP run_artifact traversal" refused "$(echo "$R" | head -c 100)"
+R=$(mcp '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tap","arguments":{"x":1e999,"y":1}}}')
+echo "$R" | grep -q '"isError":true' && check "MCP tap x=1e999" refused refused || check "MCP tap x=1e999" refused "$(echo "$R" | head -c 100)"
 
 echo "== path traversal =="
 check "/runs/../token"                404 "$(code --path-as-is -H "$A" "$U/runs/../token")"
@@ -86,6 +119,12 @@ check "launch Settings"          403 "$(code -X POST -H "$A" "$U/launch?package=
 check "launch System UI"         403 "$(code -X POST -H "$A" "$U/launch?package=com.android.systemui")"
 check "stop non-allowlisted"     403 "$(code -X POST -H "$A" "$U/stop?package=com.android.chrome")"
 check "clear non-allowlisted"    403 "$(code -X POST -H "$A" "$U/clear?package=com.android.chrome")"
+for tool in screenshot hierarchy; do
+  R=$(mcp "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$tool\"}}")
+  echo "$R" | grep -q '(403)' && check "MCP $tool" 403 403 || check "MCP $tool" 403 "$(echo "$R" | head -c 100)"
+done
+R=$(mcp '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"launch_app","arguments":{"package":"com.android.settings"}}}')
+echo "$R" | grep -q '(403)' && check "MCP launch Settings" 403 403 || check "MCP launch Settings" 403 "$(echo "$R" | head -c 100)"
 echo "   /status foreground: $(curl -s -H "$A" "$U/status" | python3 -c "import json,sys; print(json.load(sys.stdin)['foreground'])")"
 
 if [ $HEAVY = 1 ]; then
