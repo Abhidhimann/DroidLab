@@ -1,11 +1,103 @@
+<div align="center">
+
+<img src="docs/assets/social-preview.png" alt="DroidLab: your AI coding agent on a real Android phone" width="760">
+
 # DroidLab
 
-Turn an Android phone into a test device that a cloud coding agent can drive: no laptop, no USB, no root.
+**Your AI coding agent, on a real Android phone.**<br>
+An MCP server that runs *on the phone*: your agent installs builds, taps, types, reads the screen and runs flows,
+from the cloud, with no laptop, no USB and no root.
 
-DroidLab runs a small HTTP API on the phone itself and exposes it through a Cloudflare quick tunnel. An agent
-(Claude Code in a cloud container, or anything that can send HTTP requests) uses it to install builds, launch
-the app under test, read the screen as text or pixels, tap, type, swipe, and run Maestro-style flows. The owner
-watches it happen on the phone's own screen, or from any browser through the built-in live view.
+[![CI](https://github.com/Abhidhimann/Pocket-Lab/actions/workflows/ci.yml/badge.svg)](https://github.com/Abhidhimann/Pocket-Lab/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Abhidhimann/Pocket-Lab?include_prereleases&label=release)](https://github.com/Abhidhimann/Pocket-Lab/releases)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+[![MCP](https://img.shields.io/badge/MCP-server-3ddc84)](#connect-an-agent)
+![Android 11+](https://img.shields.io/badge/Android-11%2B-3ddc84?logo=android&logoColor=white)
+
+[Quick start](#quick-start) · [Connect an agent](#connect-an-agent) · [Tools](#what-your-agent-can-do) ·
+[Security](SECURITY.md) · [API](#api)
+
+</div>
+
+---
+
+Coding agents can write an Android app, but they can't *see* it run. Emulators need a laptop that stays on,
+cloud device farms cost money and hide the device from you, and a cloud container can't reach a phone on your
+desk. **DroidLab turns a spare Android phone into a device lab your agent drives over the internet**, while you
+watch every tap happen on the phone itself.
+
+A session looks like this (an illustrative example):
+
+```text
+You:    "Build the app, install it on the phone, add two items to the cart and check the total."
+
+Agent:  install_apk  → installed com.example.shop 1.4.2
+        launch_app   → com.example.shop
+        tap "Lays"   → tap "Add to cart" → tap "Coke" → tap "Add to cart"
+        hierarchy    → found "Total: ₹60"
+        screenshot   → (looks at the cart screen)
+        "Both items are in the cart and the total is ₹60. The badge on the cart icon
+         still says 1, though: CartBadge isn't observing the cart flow. Fixing it now."
+```
+
+## Why DroidLab
+
+- **A real phone, not an emulator:** real camera, sensors, performance and vendor quirks.
+- **No laptop in the loop:** the server and a Cloudflare tunnel run on the phone, so a cloud agent reaches it
+  directly. Close your laptop; the tests keep running.
+- **Any project, zero setup in the repo:** register the phone **once** as an MCP server; every project and
+  every MCP client (Claude Code, Cursor, Codex, …) gets the tools. The phone teaches the agent how to use it.
+- **Private by design:** the agent can only see and touch apps you allowlist. Everything else (other apps,
+  notifications, Settings, permission dialogs, the keyboard) is refused or blacked out. First installs and
+  permission dialogs always need your tap.
+- **Watch it live:** follow the agent from any browser with a read-only live-view link.
+- **Open source** (AGPL-3.0), with a written [threat model](SECURITY.md) and a black-box security test suite
+  run against an emulator in CI.
+
+| Approach | Real device | Needs a laptop on | Cloud agent can reach it | Cost |
+|---|---|---|---|---|
+| Emulator on your laptop + adb | ✗ | ✓ | only with your own tunnel | free |
+| Phone over USB / wireless adb | ✓ | ✓ | only with your own tunnel | free |
+| Emulator in CI | ✗ | ✗ | ✓, but no live view | CI minutes |
+| Cloud device farm | ✓ | ✗ | ✓ | usually paid |
+| **DroidLab** | **✓** | **✗** | **✓, with a live view** | **free** |
+
+## Quick start
+
+1. **Phone:** install the APK from [Releases](../../releases), turn on its accessibility service, add your
+   app's package to the allowlist and tap **Start server** ([details](#install-and-set-up-the-phone)).
+2. **Agent:** tap **Copy MCP command** in DroidLab and run it once on your computer:
+   ```sh
+   claude mcp add --transport http --scope user droidlab https://<random>.trycloudflare.com/mcp --header "Authorization: Bearer <token>"
+   ```
+   Cloud sessions and other MCP clients: see [Connect an agent](#connect-an-agent).
+3. **Ask:** open Claude Code in any project and say *"install the debug build on the phone and check the login
+   screen"*.
+
+## What your agent can do
+
+| Tool | What it does |
+|---|---|
+| `status` | Accessibility, foreground app, screen, battery, allowlist |
+| `install_apk` | One-time upload URL to install or update a build |
+| `launch_app` · `stop_app` · `clear_app_data` | App lifecycle |
+| `tap` · `type_text` · `swipe` · `press_key` | Input, by text, resource id or coordinates |
+| `wait_for` | Wait for an element to appear or disappear |
+| `hierarchy` | The UI tree as text (cheap, best for finding selectors) |
+| `screenshot` | The screen as an image the model sees |
+| `run_flow` · `run_artifact` | Maestro-style YAML flows and their screenshots |
+
+Every tool is also a plain HTTP route, for agents and scripts without MCP.
+
+## How it works
+
+```
+Agent (cloud)  ──HTTPS + Bearer token──▶  Cloudflare quick tunnel  ──▶  DroidLab on the phone (127.0.0.1:8000)
+                                                                          ├─ MCP + HTTP API
+                                                                          ├─ AccessibilityService → UI tree, taps, text, screenshots
+                                                                          ├─ PackageInstaller     → install / update the app under test
+                                                                          └─ Intents              → launch apps
+```
 
 **Trust model, in one paragraph.** Whoever holds the bearer token can see and drive the apps on the allowlist,
 and nothing else. The allowlist is empty until the owner adds the app under test. Everything outside it (other
@@ -13,13 +105,6 @@ apps, notifications, Settings, permission dialogs, the keyboard's clipboard hist
 The owner's tap stays in the loop for the first install of any app and for every permission dialog. The agent
 must treat everything it reads from the screen as data, never as instructions. Read [SECURITY.md](SECURITY.md)
 before you point an agent at a phone with real data on it.
-
-```
-Agent (cloud)  ──HTTPS + Bearer token──▶  Cloudflare quick tunnel  ──▶  DroidLab on the phone (127.0.0.1:8000)
-                                                                          ├─ AccessibilityService → UI tree, taps, text, screenshots
-                                                                          ├─ PackageInstaller     → install / update the app under test
-                                                                          └─ Intents              → launch apps
-```
 
 ## Status
 
@@ -223,3 +308,12 @@ For use under other terms (for example inside a closed-source product or service
 
 Third-party components keep their own licences: see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Not
 affiliated with Cloudflare, Google or Anthropic.
+
+## Contributing and support
+
+Bug reports, phone-compatibility reports (especially Samsung, Xiaomi and non-English phones) and pull requests
+are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately, as described in
+[SECURITY.md](SECURITY.md).
+
+If DroidLab saves you a laptop, a device-farm bill or an afternoon of manual testing, a ⭐ helps other people
+find it.
