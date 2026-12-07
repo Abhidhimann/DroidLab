@@ -50,7 +50,7 @@ echo "== MCP =="
 mcp() { curl -s -m 60 -X POST -H "$A" -H "Content-Type: application/json" "$U/mcp" -d "$1"; }
 check "POST /mcp with Origin"     403 "$(code -X POST -H "$A" -H "Origin: https://evil.example" "$U/mcp" -d '{"jsonrpc":"2.0","id":1,"method":"ping"}')"
 check "POST /mcp invalid JSON"    400 "$(code -X POST -H "$A" "$U/mcp" -d '{"jsonrpc":')"
-check "POST /mcp 30k-deep JSON"   200 "$(code -X POST -H "$A" "$U/mcp" --data-binary @<(python3 -c "print('['*30000 + ']'*30000)"))"
+check "POST /mcp 30k-deep JSON"   400 "$(code -X POST -H "$A" "$U/mcp" --data-binary @<(python3 -c "print('['*30000 + ']'*30000)"))"
 echo "   alive: $(alive)"
 R=$(mcp '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"security-check","version":"1"}}}')
 check "MCP initialize"            2025-06-18 "$(echo "$R" | python3 -c "import json,sys; print(json.load(sys.stdin)['result']['protocolVersion'])" 2>/dev/null)"
