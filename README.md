@@ -6,6 +6,10 @@
 
 **No laptop · No USB · No root · Free and open source**
 
+<a href="docs/assets/demo.mp4"><img src="docs/assets/demo.gif" alt="An AI agent in chat drives a real Android phone through DroidLab, shown in the live view: it does some math in Calculator, then sets a 7:40 AM alarm in Clock" width="760"></a>
+
+<sub>Plain-English prompts on the left, the real phone in DroidLab's live view on the right. Sped up 2.5×.</sub>
+
 [![CI](https://github.com/Abhidhimann/DroidLab/actions/workflows/ci.yml/badge.svg)](https://github.com/Abhidhimann/DroidLab/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Abhidhimann/DroidLab?include_prereleases&label=release)](https://github.com/Abhidhimann/DroidLab/releases)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
