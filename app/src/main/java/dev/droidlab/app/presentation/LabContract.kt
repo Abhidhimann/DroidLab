@@ -28,6 +28,12 @@ data class LabState(
     val tunnelAvailable: Boolean = false,
     val builtInTunnel: Boolean = true,
     val tunnelLog: List<String> = emptyList(),
+    /** Set named tunnel's hostname; null: quick tunnel. */
+    val namedHost: String? = null,
+    val editingNamed: Boolean = false,
+    val namedHostInput: String = "",
+    val namedTokenInput: String = "",
+    val namedError: String? = null,
 ) {
     val isRunning get() = server is ServerState.Running || server is ServerState.Starting
     val tunnelCommand get() = "cloudflared tunnel --url http://localhost:${portInput.ifBlank { "8000" }}"
@@ -49,6 +55,12 @@ sealed interface LabIntent {
     data object ShareLiveView : LabIntent
     data object CopyViewToken : LabIntent
     data class SetBuiltInTunnel(val enabled: Boolean) : LabIntent
+    data object EditNamedTunnel : LabIntent
+    data class NamedHostChanged(val value: String) : LabIntent
+    data class NamedTokenChanged(val value: String) : LabIntent
+    data object SaveNamedTunnel : LabIntent
+    data object CancelNamedTunnel : LabIntent
+    data object RemoveNamedTunnel : LabIntent
     data class NewPackageChanged(val value: String) : LabIntent
     data object AddPackage : LabIntent
     data class RemovePackage(val pkg: String) : LabIntent

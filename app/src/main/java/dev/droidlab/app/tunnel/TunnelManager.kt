@@ -27,16 +27,17 @@ import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
 /**
- * Runs the bundled cloudflared (lib/arm64-v8a/libcloudflared.so) as a Cloudflare quick tunnel to
- * the local server, so no Termux is needed.
+ * Runs the bundled cloudflared (lib/arm64-v8a/libcloudflared.so) as a Cloudflare tunnel to the
+ * local server, so no Termux is needed: a quick tunnel (random trycloudflare.com URL), or the
+ * owner's [NamedTunnel] when one is set.
  *
  * The official binary is a static Go build whose DNS resolver reads /etc/resolv.conf, which
  * Android doesn't have, so every lookup fails. DroidLab does the two lookups that matter with
  * Android's resolver instead: the edge servers (passed as --edge IPs) and the quick-tunnel API
  * call (cloudflared's --quick-service points at [QuickTunnelRelay]). Its remaining lookups are
- * optional features and fail harmlessly.
+ * optional features and fail harmlessly. A named tunnel needs no API call, only the edges.
  */
-class TunnelManager(private val context: Context) {
+class TunnelManager(private val context: Context, private val namedTunnel: () -> NamedTunnel?) {
 
     sealed interface State {
         data object Off : State
@@ -70,6 +71,12 @@ class TunnelManager(private val context: Context) {
         }
     }
 
+    /** Picks up a changed tunnel setting. */
+    suspend fun restart(localPort: Int) {
+        stop()
+        start(localPort)
+    }
+
     suspend fun stop() = lock.withLock {
         job?.let { withContext(NonCancellable) { it.cancel(); it.join() } }
         job = null
@@ -100,6 +107,7 @@ class TunnelManager(private val context: Context) {
         check(isAvailable) { "built-in tunnel isn't available on this device (needs arm64)" }
         _state.value = State.Starting
         val edges = resolveEdges()
+        namedTunnel()?.let { return runNamed(it, edges) }
         // The relay is only needed for cloudflared's one quick-tunnel request; it closes once the URL is printed
         // (and in any case when the process ends), so the unauthenticated local port isn't open for the whole run.
         val relay = QuickTunnelRelay()
@@ -113,36 +121,60 @@ class TunnelManager(private val context: Context) {
                 edges.forEach { add("--edge"); add(it) }
                 add("--url"); add("http://127.0.0.1:$localPort")
             }
-            val process = ProcessBuilder(command)
-                .redirectErrorStream(true)
-                .directory(context.filesDir)
-                .apply {
-                    // cloudflared looks for ~/.cloudflared; give it a home it can write to.
-                    environment()["HOME"] = context.filesDir.path
-                    environment()["TMPDIR"] = context.cacheDir.path
-                }
-                .start()
-            coroutineScope {
-                // Blocking reads ignore cancellation; destroying the process ends them.
-                val reader = async(Dispatchers.IO) { readOutput(process, onUrl = relay::close) }
-                try {
-                    reader.await()
-                } finally {
-                    withContext(NonCancellable) { destroy(process) }
-                }
-            }
+            runProcess(command, env = emptyMap(), fixedUrl = null, onUrl = relay::close)
         } finally {
             relay.close()
         }
     }
 
+    /** The hostname's ingress (service http://127.0.0.1:<port>) is set in the Cloudflare dashboard. */
+    private suspend fun runNamed(tunnel: NamedTunnel, edges: List<String>) {
+        val command = buildList {
+            add(binary.path)
+            add("tunnel")
+            add("--no-autoupdate")
+            edges.forEach { add("--edge"); add(it) }
+            add("run")
+        }
+        // In the environment, not argv: other apps can't read it, and cloudflared doesn't log it.
+        runProcess(command, env = mapOf("TUNNEL_TOKEN" to tunnel.token), fixedUrl = tunnel.url, onUrl = {}, secret = tunnel.token)
+    }
+
+    private suspend fun runProcess(
+        command: List<String>,
+        env: Map<String, String>,
+        fixedUrl: String?,
+        onUrl: () -> Unit,
+        secret: String? = null,
+    ) {
+        val process = ProcessBuilder(command)
+            .redirectErrorStream(true)
+            .directory(context.filesDir)
+            .apply {
+                // cloudflared looks for ~/.cloudflared; give it a home it can write to.
+                environment()["HOME"] = context.filesDir.path
+                environment()["TMPDIR"] = context.cacheDir.path
+                environment().putAll(env)
+            }
+            .start()
+        coroutineScope {
+            // Blocking reads ignore cancellation; destroying the process ends them.
+            val reader = async(Dispatchers.IO) { readOutput(process, fixedUrl, secret, onUrl) }
+            try {
+                reader.await()
+            } finally {
+                withContext(NonCancellable) { destroy(process) }
+            }
+        }
+    }
+
     /** Follows cloudflared's output until it exits; publishes the URL once a connection is registered. */
-    private fun readOutput(process: Process, onUrl: () -> Unit) {
-        var url: String? = null
+    private fun readOutput(process: Process, fixedUrl: String?, secret: String?, onUrl: () -> Unit) {
+        var url: String? = fixedUrl
         process.inputStream.bufferedReader().useLines { lines ->
             for (line in lines) {
-                appendLog(line)
-                URL_PATTERN.find(line)?.let {
+                appendLog(if (secret != null) line.replace(secret, "***") else line)
+                if (fixedUrl == null) URL_PATTERN.find(line)?.let {
                     if (url == null) onUrl()
                     url = it.value
                 }

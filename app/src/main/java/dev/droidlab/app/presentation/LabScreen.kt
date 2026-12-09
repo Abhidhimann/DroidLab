@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.droidlab.app.BuildConfig
@@ -133,12 +134,16 @@ private fun ConnectCard(state: LabState, onIntent: (LabIntent) -> Unit) = Sectio
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Built-in tunnel", style = MaterialTheme.typography.labelLarge)
-                Text("Cloudflare quick tunnel, started with the server. The URL changes on every start.", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    state.namedHost?.let { "Named: $it" } ?: "Quick tunnel. The URL changes on every start.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
             Switch(checked = state.builtInTunnel, onCheckedChange = { onIntent(LabIntent.SetBuiltInTunnel(it)) })
         }
     }
     if (state.tunnelAvailable && state.builtInTunnel) {
+        NamedTunnelRow(state, onIntent)
         TunnelStatus(state, onIntent)
     } else {
         Text("Tunnel (run in Termux, then copy the trycloudflare.com URL it prints)", style = MaterialTheme.typography.labelLarge)
@@ -154,6 +159,39 @@ private fun ConnectCard(state: LabState, onIntent: (LabIntent) -> Unit) = Sectio
             "If the token was pasted in chat, rotate it afterwards.",
         style = MaterialTheme.typography.bodySmall,
     )
+}
+
+@Composable
+private fun NamedTunnelRow(state: LabState, onIntent: (LabIntent) -> Unit) {
+    when {
+        state.namedHost != null -> TextButton(onClick = { onIntent(LabIntent.RemoveNamedTunnel) }) { Text("Use quick tunnel") }
+        !state.editingNamed -> TextButton(onClick = { onIntent(LabIntent.EditNamedTunnel) }) { Text("Use named tunnel") }
+        else -> {
+            OutlinedTextField(
+                value = state.namedHostInput,
+                onValueChange = { onIntent(LabIntent.NamedHostChanged(it)) },
+                label = { Text("Hostname") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = state.namedTokenInput,
+                onValueChange = { onIntent(LabIntent.NamedTokenChanged(it)) },
+                label = { Text("Token") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                isError = state.namedError != null,
+                supportingText = state.namedError?.let { { Text(it) } },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { onIntent(LabIntent.SaveNamedTunnel) }) { Text("Save") }
+                TextButton(onClick = { onIntent(LabIntent.CancelNamedTunnel) }) { Text("Cancel") }
+            }
+        }
+    }
 }
 
 @Composable

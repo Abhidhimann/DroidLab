@@ -14,7 +14,8 @@ which parts, what it does not protect against, and how to report a problem.
 | A holder of the live-view token | Watch frames and read status, with the same allowlist and redaction. | The view token is only accepted on `/view/*`. |
 | Another app on the same phone | Reach 127.0.0.1:8000 (needs the token), read the tunnel hostname from cloudflared's metrics port (127.0.0.1:20241), and reach the quick-tunnel relay port for the few seconds it exists at start. | The token. The relay accepts one bounded request and closes once the tunnel is registered. |
 | A malicious APK offered as "the app under test" | Install only if its package name is on the allowlist, and only with the owner's tap if that package isn't installed yet; Android enforces the signing key on updates. | Allowlist, first-install gate, platform signature check. |
-| Cloudflare | Sees requests in transit: quick tunnels terminate TLS at Cloudflare's edge. | Nothing. Use a named tunnel with your own domain, or don't use the tunnel, if that matters to you. |
+| Anyone with the named-tunnel token (if one is set) | Run a connector for the owner's tunnel and receive some of its requests, bearer tokens included. | The token is stored AES-GCM encrypted like the bearer token, never shown again, and passed to cloudflared in its environment, not its command line or log. If it leaks, refresh it in the Cloudflare dashboard. |
+| Cloudflare | Sees requests in transit: its tunnels, quick or named, terminate TLS at its edge. | Nothing. Don't use the tunnel if that matters to you. |
 
 ## What DroidLab does not protect against
 

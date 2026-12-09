@@ -30,6 +30,6 @@ class AppGraph(context: Context) {
     val settingsAutomation = SettingsAutomation(app, allowlist, device)
     val runs = RunStore(app)
     val flows = FlowRunner(device, settingsAutomation, runs)
-    val tunnel = TunnelManager(app)
+    val tunnel = TunnelManager(app) { tokens.namedTunnel.value }
     val uploadTickets = UploadTickets()
 }

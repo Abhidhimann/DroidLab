@@ -119,6 +119,7 @@ fun statusJson(context: Context, graph: AppGraph): JsonObject {
                 is TunnelManager.State.Running -> { put("state", "running"); put("url", tunnel.url) }
                 is TunnelManager.State.Failed -> { put("state", "failed"); put("error", tunnel.message) }
             }
+            put("mode", if (graph.tokens.namedTunnel.value != null) "named" else "quick")
         }
         putJsonObject("screen") {
             put("on", device.isScreenOn())

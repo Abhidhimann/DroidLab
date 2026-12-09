@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import androidx.core.content.edit
+import dev.droidlab.app.tunnel.NamedTunnel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +23,8 @@ import javax.crypto.spec.GCMParameterSpec
  * - the bearer [token], which the agent uses and which allows everything;
  * - the read-only [viewToken], which only the owner's live view page (`/view/…`) accepts, so the
  *   link opened on another device can watch but never act.
+ *
+ * It also keeps the optional Cloudflare [namedTunnel] (its connector token is a secret too).
  */
 class TokenStore(context: Context) {
 
@@ -32,6 +35,25 @@ class TokenStore(context: Context) {
 
     private val _viewToken = MutableStateFlow(load(KEY_VIEW_TOKEN) ?: generateAndSave(KEY_VIEW_TOKEN))
     val viewToken: StateFlow<String> = _viewToken.asStateFlow()
+
+    private val _namedTunnel = MutableStateFlow(loadNamedTunnel())
+    val namedTunnel: StateFlow<NamedTunnel?> = _namedTunnel.asStateFlow()
+
+    fun setNamedTunnel(tunnel: NamedTunnel?) {
+        if (tunnel == null) {
+            prefs.edit { listOf(KEY_TUNNEL_HOST, KEY_TUNNEL_TOKEN).forEach { remove(it); remove(ivKey(it)) } }
+        } else {
+            save(KEY_TUNNEL_HOST, tunnel.hostname)
+            save(KEY_TUNNEL_TOKEN, tunnel.token)
+        }
+        _namedTunnel.value = tunnel
+    }
+
+    private fun loadNamedTunnel(): NamedTunnel? {
+        val host = load(KEY_TUNNEL_HOST) ?: return null
+        val token = load(KEY_TUNNEL_TOKEN) ?: return null
+        return NamedTunnel(host, token)
+    }
 
     /** Constant-time comparison, so response timing doesn't leak how much of a guess was right. */
     fun matches(candidate: String): Boolean = equalsConstantTime(candidate, _token.value)
@@ -48,14 +70,16 @@ class TokenStore(context: Context) {
 
     private fun generateAndSave(key: String): String {
         val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        val secret = Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+        return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP).also { save(key, it) }
+    }
+
+    private fun save(key: String, secret: String) {
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
         val encrypted = cipher.doFinal(secret.toByteArray())
         prefs.edit {
             putString(ivKey(key), Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             putString(key, Base64.encodeToString(encrypted, Base64.NO_WRAP))
         }
-        return secret
     }
 
     private fun load(key: String): String? {
@@ -88,6 +112,8 @@ class TokenStore(context: Context) {
         // "token" + "token_iv" keep the pre-existing main token of installed copies.
         const val KEY_TOKEN = "token"
         const val KEY_VIEW_TOKEN = "view_token"
+        const val KEY_TUNNEL_HOST = "tunnel_host"
+        const val KEY_TUNNEL_TOKEN = "tunnel_token"
         const val KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "droidlab_token_key"
         const val TRANSFORMATION = "AES/GCM/NoPadding"

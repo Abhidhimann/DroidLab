@@ -127,7 +127,8 @@ vendor-independent. Needs Android 11+ and, for the built-in tunnel, a 64-bit ARM
 3. In DroidLab, tap each ✗ row: **Install unknown apps**, **Battery unrestricted**, **Notifications**.
 4. Under **Allowlisted packages**, add the package name of the app under test. Grant that app's runtime
    permissions (camera, …) by hand once: DroidLab never taps permission dialogs.
-5. **Start server**. The tunnel starts with it and shows `https://<random>.trycloudflare.com` in a few seconds.
+5. **Start server**. The tunnel starts with it and shows `https://<random>.trycloudflare.com` in a few seconds
+   (or your own hostname: see [Named tunnel](#named-tunnel)).
 6. While tests run: screen on and unlocked (Developer options → Stay awake while charging) and Do Not Disturb on.
 7. Use a spare phone, or at least not the one with real data in the app under test: flows can clear its data.
 
@@ -166,7 +167,7 @@ script never needs the token. Start a new session after changing either (running
 
 Give the token to the agent through these settings, not through chat; if it ever lands in a chat, tap **Rotate**.
 The quick-tunnel URL changes every time the server starts, so update the URL (or rerun the command) after a
-restart.
+restart, or set up a [named tunnel](#named-tunnel), whose URL never changes.
 
 **Installing builds over MCP.** A tool call can't carry a 50 MB file, so `install_apk` returns a one-time URL and
 the agent uploads with curl from its shell. The URL works once, expires after 10 minutes, can do nothing but
@@ -189,6 +190,39 @@ scripts/lab.sh POST /wait -d '{"text":"Home","timeout":8000}'
 scripts/lab.sh GET "/screenshot?scale=0.5" -o shot.png
 scripts/lab.sh POST /flow --data-binary @flow.yaml
 ```
+
+## Tunnel
+
+The built-in tunnel is a Cloudflare quick tunnel unless you set up a named one.
+
+### Quick tunnel limits
+
+Cloudflare offers quick tunnels free, with no account, for testing and development:
+
+- No uptime guarantee and no fixed lifetime. It runs until the server stops, the phone loses its network or
+  Cloudflare drops it; DroidLab restarts it up to 5 times.
+- A new random URL on every start, so the agent's settings need the new URL after each restart.
+- At most 200 requests in flight (more get 429). DroidLab serves one at a time anyway.
+- No server-sent events. DroidLab's MCP server doesn't use them.
+
+### Named tunnel
+
+A fixed URL on your own domain. It needs a free Cloudflare account and a domain added to Cloudflare.
+
+1. Cloudflare dashboard → **Networking** → **Tunnels** → **Create a tunnel**, name it, **Create Tunnel**, pick
+   any operating system and copy the installation command (it contains the token).
+2. In DroidLab: **Use named tunnel**, enter the hostname you'll publish (e.g. `lab.example.com`), paste the
+   command or the token, **Save**. Start the server; the dashboard then shows the tunnel connected.
+3. In the tunnel's **Routes** tab: **Add route** → **Published application**, that subdomain and domain, and
+   **Service URL** `http://127.0.0.1:8000` (DroidLab's port).
+
+The agent's URL is now `https://lab.example.com` on every start, so the MCP command and `.env` are set once (on
+Claude Code on the web, allow your hostname instead of `*.trycloudflare.com`). The token is stored encrypted and
+never shown again; **Use quick tunnel** deletes it. Anyone with the token can run a connector for your tunnel and
+receive its requests, bearer token included, so if it leaks, refresh it in the dashboard.
+
+Either way, Cloudflare terminates TLS at its edge and can see requests in transit; the bearer token is what
+keeps everyone else out.
 
 ## Live view
 
@@ -268,7 +302,10 @@ appId: com.example.shop
   capped; nesting and alias bombs fail with 400; rejected calls are counted, not listed.
 - Other apps on the phone can reach 127.0.0.1:8000 too, so the token is the boundary there as well.
   cloudflared's metrics server (127.0.0.1:20241) reveals the tunnel hostname to local apps.
-- Cloudflare terminates TLS at its edge, so it can see requests in transit. That is how quick tunnels work.
+- Cloudflare terminates TLS at its edge, so it can see requests in transit. That is how its tunnels work,
+  quick or named.
+- A named tunnel's token is stored like the bearer token and passed to cloudflared in its environment, never on
+  its command line or in the log.
 
 `scripts/security-check.sh` is the black-box regression (auth bypass attempts, path traversal, parser bombs,
 limits, scope, leaks). Run it against an emulator, not a phone with real data.
