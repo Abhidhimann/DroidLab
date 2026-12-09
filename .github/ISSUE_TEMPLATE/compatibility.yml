@@ -1,0 +1,45 @@
+name: Phone compatibility report
+description: Tell us how DroidLab works on your phone, good or bad. Non-Pixel and non-English phones especially welcome.
+labels: [compatibility]
+body:
+  - type: input
+    id: phone
+    attributes:
+      label: Phone model and Android version
+      placeholder: Samsung Galaxy S23, Android 14 (One UI 6)
+    validations:
+      required: true
+  - type: input
+    id: language
+    attributes:
+      label: System language
+      placeholder: German
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: DroidLab version
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What worked?
+      options:
+        - label: Accessibility service turns on
+        - label: Built-in tunnel starts and shows a URL
+        - label: MCP client connects (status, tools list)
+        - label: Install (first install with my tap)
+        - label: Silent update with auto-confirm
+        - label: Launch, tap, type, swipe, wait
+        - label: Screenshot and hierarchy
+        - label: stop_app (force stop through Settings)
+        - label: clear_app_data (clear storage through Settings)
+        - label: Flows
+  - type: textarea
+    id: notes
+    attributes:
+      label: What didn't work, and any error codes
+      description: Remove tokens and tunnel URLs.

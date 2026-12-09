@@ -1,8 +1,11 @@
 name: Release
 
+# A v* tag builds, signs and publishes a GitHub release. Run it by hand (Actions → Release → Run workflow) for
+# a dry run: the same checks, build and signing, with the APK kept as a workflow artifact and nothing published.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -17,25 +20,76 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      # Fail in seconds, with a reason, instead of after a build: missing secrets, a tag that doesn't match the
+      # app's versionName, or no changelog section to use as release notes.
+      - name: Check secrets, version and changelog
+        env:
+          HAS_DROIDLAB_KEYSTORE_BASE64: ${{ secrets.DROIDLAB_KEYSTORE_BASE64 != '' }}
+          HAS_DROIDLAB_KEYSTORE_PASSWORD: ${{ secrets.DROIDLAB_KEYSTORE_PASSWORD != '' }}
+          HAS_DROIDLAB_KEY_ALIAS: ${{ secrets.DROIDLAB_KEY_ALIAS != '' }}
+          HAS_DROIDLAB_KEY_PASSWORD: ${{ secrets.DROIDLAB_KEY_PASSWORD != '' }}
+        run: |
+          for s in HAS_DROIDLAB_KEYSTORE_BASE64 HAS_DROIDLAB_KEYSTORE_PASSWORD HAS_DROIDLAB_KEY_ALIAS HAS_DROIDLAB_KEY_PASSWORD; do
+            [ "${!s}" = "true" ] || { echo "::error::repository secret ${s#HAS_} is not set (see CONTRIBUTING.md, Releasing)"; exit 1; }
+          done
+          version=$(sed -nE 's/^ *versionName = "([^"]+)".*/\1/p' app/build.gradle.kts)
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            tag=$GITHUB_REF_NAME
+            [ "v$version" = "$tag" ] || { echo "::error::tag $tag doesn't match versionName $version"; exit 1; }
+          else
+            tag="v$version"
+            echo "::notice::Dry run for $tag: nothing will be published"
+          fi
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          awk -v tag="## $tag" '$0 == tag {on=1; next} /^## / {on=0} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || { echo "::error::CHANGELOG.md has no '## $tag' section"; exit 1; }
       - name: Restore the signing keystore from secrets
-        run: echo "$DROIDLAB_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+        run: |
+          echo "$DROIDLAB_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks" \
+            || { echo "::error::DROIDLAB_KEYSTORE_BASE64 is not valid base64 (encode the .jks with: base64 -w0)"; exit 1; }
         env:
           DROIDLAB_KEYSTORE_BASE64: ${{ secrets.DROIDLAB_KEYSTORE_BASE64 }}
       - name: Build the signed release APK
-        run: ./gradlew :app:assembleRelease :app:testReleaseUnitTest
+        run: ./gradlew :app:assembleRelease :app:test
         env:
           DROIDLAB_KEYSTORE: ${{ runner.temp }}/release.jks
           DROIDLAB_KEYSTORE_PASSWORD: ${{ secrets.DROIDLAB_KEYSTORE_PASSWORD }}
           DROIDLAB_KEY_ALIAS: ${{ secrets.DROIDLAB_KEY_ALIAS }}
           DROIDLAB_KEY_PASSWORD: ${{ secrets.DROIDLAB_KEY_PASSWORD }}
-      - name: Name the APK after the tag and record its checksum
+      - name: Verify the signature, name the APK, record its checksum and signing certificate
         run: |
-          cp app/build/outputs/apk/release/app-release.apk "droidlab-${GITHUB_REF_NAME}.apk"
-          sha256sum "droidlab-${GITHUB_REF_NAME}.apk" > "droidlab-${GITHUB_REF_NAME}.apk.sha256"
           rm -f "$RUNNER_TEMP/release.jks"
-      - uses: softprops/action-gh-release@v2
+          apk="droidlab-${TAG}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          "$apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certs.txt"
+          # "Signer #1 certificate …" with a v1 signature, "V2 Signer: certificate …" with v2/v3 only (minSdk 30).
+          cert=$(sed -nE 's/^.*[Ss]igner.*certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p' "$RUNNER_TEMP/certs.txt" | head -1)
+          [ -n "$cert" ] || { echo "::error::the APK is not signed"; cat "$RUNNER_TEMP/certs.txt"; exit 1; }
+          sha256sum "$apk" > "$apk.sha256"
+          {
+            echo
+            echo "### Verify the download"
+            echo
+            echo "- APK SHA-256: \`$(cut -d' ' -f1 "$apk.sha256")\`"
+            echo "- Signing certificate SHA-256: \`$cert\` (every DroidLab release is signed with this key; check with \`apksigner verify --print-certs $apk\`)"
+          } >> "$RUNNER_TEMP/notes.md"
+          echo "::notice::Signed with certificate SHA-256 $cert"
+          cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the dry-run APK as an artifact
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: droidlab-${{ env.TAG }}-dry-run
+          path: |
+            droidlab-${{ env.TAG }}.apk
+            droidlab-${{ env.TAG }}.apk.sha256
+          retention-days: 7
+      - name: Publish the release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
         with:
           files: |
-            droidlab-${{ github.ref_name }}.apk
-            droidlab-${{ github.ref_name }}.apk.sha256
-          generate_release_notes: true
+            droidlab-${{ env.TAG }}.apk
+            droidlab-${{ env.TAG }}.apk.sha256
+          body_path: ${{ runner.temp }}/notes.md

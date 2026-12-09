@@ -36,6 +36,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import dev.droidlab.app.BuildConfig
 import dev.droidlab.app.core.CallLog
 import dev.droidlab.app.server.ServerState
 import dev.droidlab.app.tunnel.TunnelManager
@@ -71,6 +72,7 @@ fun LabScreen(state: LabState, onIntent: (LabIntent) -> Unit) {
                 item { Text("No calls yet.", style = MaterialTheme.typography.bodySmall) }
             }
             items(state.log, key = { "${it.timeMillis}-${it.path}-${it.hashCode()}" }) { LogRow(it) }
+            item { AboutRow(onIntent) }
         }
     }
 }
@@ -146,7 +148,7 @@ private fun ConnectCard(state: LabState, onIntent: (LabIntent) -> Unit) = Sectio
         Text("Live view: open <tunnel URL>/view in a browser and paste the view token.", style = MaterialTheme.typography.bodySmall)
     }
     Text(
-        "Give the agent DEVICE_LAB_URL and DEVICE_LAB_TOKEN through its environment settings, not chat. " +
+        "Give the agent the URL and token through its MCP or environment settings, not chat. " +
             "If the token was pasted in chat, rotate it afterwards.",
         style = MaterialTheme.typography.bodySmall,
     )
@@ -165,6 +167,15 @@ private fun TunnelStatus(state: LabState, onIntent: (LabIntent) -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { onIntent(LabIntent.CopyTunnelUrl) }) { Text("Copy URL") }
                 TextButton(onClick = { onIntent(LabIntent.CopyEnv) }) { Text("Copy .env") }
+            }
+            Text(
+                "MCP: register the phone once for all your projects, no skill or script in any repo. " +
+                    "The command is for Claude Code; the JSON is the mcpServers entry other clients take.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { onIntent(LabIntent.CopyMcpCommand) }) { Text("Copy MCP command") }
+                TextButton(onClick = { onIntent(LabIntent.CopyMcpJson) }) { Text("Copy MCP JSON") }
             }
             Text("Live view: the screen in any browser, read-only, with its own token in the link.", style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -293,6 +304,19 @@ private fun LogRow(entry: CallLog.Entry) {
             fontFamily = FontFamily.Monospace,
             modifier = Modifier.weight(1f),
         )
+    }
+}
+
+/** AGPL-3.0: the app says what it is licensed under and where its source is. */
+@Composable
+private fun AboutRow(onIntent: (LabIntent) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "DroidLab ${BuildConfig.VERSION_NAME} · free software under ${BuildConfig.LICENSE}, with no warranty",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.weight(1f),
+        )
+        TextButton(onClick = { onIntent(LabIntent.OpenSource) }) { Text("Source") }
     }
 }
 

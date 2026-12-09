@@ -14,8 +14,10 @@ import android.os.PersistableBundle
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import dev.droidlab.app.BuildConfig
 import dev.droidlab.app.graph
 import dev.droidlab.app.server.ServerState
 import dev.droidlab.app.service.LabAccessibilityService
@@ -29,6 +31,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 
 class LabViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -67,6 +74,7 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
             LabIntent.CopyViewToken -> copy("Live view token", graph.tokens.viewToken.value, sensitive = true)
             LabIntent.RotateToken -> {
                 graph.tokens.rotate()
+                graph.uploadTickets.clear()
                 emit(LabEffect.Toast("Both tokens rotated; links and .env lines handed out so far no longer work"))
             }
             LabIntent.CopyTunnelCommand -> copy("Tunnel command", _state.value.tunnelCommand, sensitive = false)
@@ -74,6 +82,25 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
             LabIntent.CopyEnv -> tunnelUrl()?.let { url ->
                 // The .env format the cloud environment's variables box takes.
                 copy("DEVICE_LAB_URL and DEVICE_LAB_TOKEN", "DEVICE_LAB_URL=$url\nDEVICE_LAB_TOKEN=${graph.tokens.token.value}", sensitive = true)
+            }
+            // Registers the phone once for every project (user scope), so no repo needs a skill or script.
+            LabIntent.CopyMcpCommand -> tunnelUrl()?.let { url ->
+                val command = "claude mcp add --transport http --scope user droidlab $url/mcp " +
+                    "--header \"Authorization: Bearer ${graph.tokens.token.value}\""
+                copy("MCP command", command, sensitive = true)
+            }
+            // The mcpServers shape most MCP clients read (.mcp.json, Cursor, …).
+            LabIntent.CopyMcpJson -> tunnelUrl()?.let { url ->
+                val json = buildJsonObject {
+                    putJsonObject("mcpServers") {
+                        putJsonObject("droidlab") {
+                            put("type", "http")
+                            put("url", "$url/mcp")
+                            putJsonObject("headers") { put("Authorization", "Bearer ${graph.tokens.token.value}") }
+                        }
+                    }
+                }
+                copy("MCP JSON", prettyJson.encodeToString(JsonObject.serializer(), json), sensitive = true)
             }
             LabIntent.CopyLiveView -> liveViewUrl()?.let { copy("Live view link", it, sensitive = true) }
             LabIntent.ShareLiveView -> liveViewUrl()?.let { url ->
@@ -92,6 +119,7 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
             LabIntent.OpenInstallSources -> emit(LabEffect.Launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri())))
             LabIntent.RequestBatteryExemption -> requestBatteryExemption()
             LabIntent.RequestNotifications -> emit(LabEffect.RequestNotificationPermission)
+            LabIntent.OpenSource -> emit(LabEffect.Launch(Intent(Intent.ACTION_VIEW, BuildConfig.SOURCE_URL.toUri())))
         }
     }
 
@@ -164,5 +192,6 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val TUNNEL_LOG_LINES = 6
+        val prettyJson = Json { prettyPrint = true }
     }
 }

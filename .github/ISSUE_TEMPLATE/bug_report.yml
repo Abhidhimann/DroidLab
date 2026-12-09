@@ -1,0 +1,42 @@
+name: Bug report
+description: Something in DroidLab doesn't work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems: please don't file them here. Report them privately, as described in SECURITY.md.
+        Never paste your bearer token, view token or tunnel URL into an issue.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The tool or route you called, its arguments, and the response (with tokens removed).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: DroidLab version
+      description: Shown at the bottom of the app and in GET /
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone, Android version and system language
+      placeholder: Pixel 8, Android 15, English
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Agent or MCP client
+      placeholder: Claude Code 2.x (cloud), Cursor, curl, …

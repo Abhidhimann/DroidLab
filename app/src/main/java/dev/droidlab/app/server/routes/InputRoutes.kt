@@ -25,22 +25,14 @@ data class KeyRequest(val key: String)
 @Serializable
 data class WaitRequest(val text: String? = null, val id: String? = null, val index: Int = 0, val timeout: Long = 8000, val visible: Boolean = true)
 
-private const val MAX_WAIT_MS = 60_000L
+internal const val MAX_WAIT_MS = 60_000L
 
 fun Route.inputRoutes(graph: AppGraph) {
     val device = graph.device
 
     post("/tap") {
-        val body = call.receiveJson<TapRequest>()
-        device.exclusive {
-            if (body.x != null && body.y != null) {
-                device.tap(body.x, body.y)
-                call.respondOk()
-            } else {
-                val bounds = device.tap(selector(body.text, body.id, body.index), body.timeout.coerceIn(0, MAX_WAIT_MS))
-                call.respondOk(mapOf("bounds" to bounds))
-            }
-        }
+        val bounds = graph.tap(call.receiveJson<TapRequest>())
+        call.respondOk(mapOf("bounds" to bounds))
     }
 
     post("/type") {
@@ -63,18 +55,7 @@ fun Route.inputRoutes(graph: AppGraph) {
     }
 
     post("/wait") {
-        val body = call.receiveJson<WaitRequest>()
-        val selector = selector(body.text, body.id, body.index)
-        val timeout = body.timeout.coerceIn(0, MAX_WAIT_MS)
-        val ok = device.exclusive { device.waitFor(selector, body.visible, timeout) }
-        if (!ok) {
-            val why = when {
-                body.visible -> "not visible"
-                !graph.allowlist.contains(device.foregroundPackage()) -> "can't be confirmed gone: the foreground app is not allowlisted"
-                else -> "still visible"
-            }
-            throw LabException.timeout("$selector $why after $timeout ms")
-        }
+        graph.waitFor(call.receiveJson<WaitRequest>())
         call.respondOk()
     }
 
@@ -94,6 +75,31 @@ fun Route.inputRoutes(graph: AppGraph) {
         val pkg = call.requiredQuery("package")
         val cleared = device.exclusive { graph.settingsAutomation.clearData(pkg) }
         call.respondOk(mapOf("cleared" to cleared))
+    }
+}
+
+/** Taps a point or an element; the element's bounds, or null for a point. Shared by REST and MCP. */
+internal suspend fun AppGraph.tap(body: TapRequest): String? = device.exclusive {
+    if (body.x != null && body.y != null) {
+        device.tap(body.x, body.y)
+        null
+    } else {
+        device.tap(selector(body.text, body.id, body.index), body.timeout.coerceIn(0, MAX_WAIT_MS))
+    }
+}
+
+/** Waits for an element to appear (or go); 408 with the reason when it doesn't. Shared by REST and MCP. */
+internal suspend fun AppGraph.waitFor(body: WaitRequest) {
+    val selector = selector(body.text, body.id, body.index)
+    val timeout = body.timeout.coerceIn(0, MAX_WAIT_MS)
+    val ok = device.exclusive { device.waitFor(selector, body.visible, timeout) }
+    if (!ok) {
+        val why = when {
+            body.visible -> "not visible"
+            !allowlist.contains(device.foregroundPackage()) -> "can't be confirmed gone: the foreground app is not allowlisted"
+            else -> "still visible"
+        }
+        throw LabException.timeout("$selector $why after $timeout ms")
     }
 }
 

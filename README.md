@@ -1,11 +1,103 @@
+<div align="center">
+
+<img src="docs/assets/social-preview.png" alt="DroidLab: your AI coding agent on a real Android phone" width="760">
+
 # DroidLab
 
-Turn an Android phone into a test device that a cloud coding agent can drive: no laptop, no USB, no root.
+**Your AI coding agent, on a real Android phone.**<br>
+An MCP server that runs *on the phone*: your agent installs builds, taps, types, reads the screen and runs flows,
+from the cloud, with no laptop, no USB and no root.
 
-DroidLab runs a small HTTP API on the phone itself and exposes it through a Cloudflare quick tunnel. An agent
-(Claude Code in a cloud container, or anything that can send HTTP requests) uses it to install builds, launch
-the app under test, read the screen as text or pixels, tap, type, swipe, and run Maestro-style flows. The owner
-watches it happen on the phone's own screen, or from any browser through the built-in live view.
+[![CI](https://github.com/Abhidhimann/DroidLab/actions/workflows/ci.yml/badge.svg)](https://github.com/Abhidhimann/DroidLab/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Abhidhimann/DroidLab?include_prereleases&label=release)](https://github.com/Abhidhimann/DroidLab/releases)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
+[![MCP](https://img.shields.io/badge/MCP-server-3ddc84)](#connect-an-agent)
+![Android 11+](https://img.shields.io/badge/Android-11%2B-3ddc84?logo=android&logoColor=white)
+
+[Quick start](#quick-start) · [Connect an agent](#connect-an-agent) · [Tools](#what-your-agent-can-do) ·
+[Security](SECURITY.md) · [API](#api)
+
+</div>
+
+---
+
+Coding agents can write an Android app, but they can't *see* it run. Emulators need a laptop that stays on,
+cloud device farms cost money and hide the device from you, and a cloud container can't reach a phone on your
+desk. **DroidLab turns a spare Android phone into a device lab your agent drives over the internet**, while you
+watch every tap happen on the phone itself.
+
+A session looks like this (an illustrative example):
+
+```text
+You:    "Build the app, install it on the phone, add two items to the cart and check the total."
+
+Agent:  install_apk  → installed com.example.shop 1.4.2
+        launch_app   → com.example.shop
+        tap "Lays"   → tap "Add to cart" → tap "Coke" → tap "Add to cart"
+        hierarchy    → found "Total: ₹60"
+        screenshot   → (looks at the cart screen)
+        "Both items are in the cart and the total is ₹60. The badge on the cart icon
+         still says 1, though: CartBadge isn't observing the cart flow. Fixing it now."
+```
+
+## Why DroidLab
+
+- **A real phone, not an emulator:** real camera, sensors, performance and vendor quirks.
+- **No laptop in the loop:** the server and a Cloudflare tunnel run on the phone, so a cloud agent reaches it
+  directly. Close your laptop; the tests keep running.
+- **Any project, zero setup in the repo:** register the phone **once** as an MCP server; every project and
+  every MCP client (Claude Code, Cursor, Codex, …) gets the tools. The phone teaches the agent how to use it.
+- **Private by design:** the agent can only see and touch apps you allowlist. Everything else (other apps,
+  notifications, Settings, permission dialogs, the keyboard) is refused or blacked out. First installs and
+  permission dialogs always need your tap.
+- **Watch it live:** follow the agent from any browser with a read-only live-view link.
+- **Open source** (AGPL-3.0), with a written [threat model](SECURITY.md) and a black-box security test suite
+  run against an emulator in CI.
+
+| Approach | Real device | Needs a laptop on | Cloud agent can reach it | Cost |
+|---|---|---|---|---|
+| Emulator on your laptop + adb | ✗ | ✓ | only with your own tunnel | free |
+| Phone over USB / wireless adb | ✓ | ✓ | only with your own tunnel | free |
+| Emulator in CI | ✗ | ✗ | ✓, but no live view | CI minutes |
+| Cloud device farm | ✓ | ✗ | ✓ | usually paid |
+| **DroidLab** | **✓** | **✗** | **✓, with a live view** | **free** |
+
+## Quick start
+
+1. **Phone:** install the APK from [Releases](../../releases), turn on its accessibility service, add your
+   app's package to the allowlist and tap **Start server** ([details](#install-and-set-up-the-phone)).
+2. **Agent:** tap **Copy MCP command** in DroidLab and run it once on your computer:
+   ```sh
+   claude mcp add --transport http --scope user droidlab https://<random>.trycloudflare.com/mcp --header "Authorization: Bearer <token>"
+   ```
+   Cloud sessions and other MCP clients: see [Connect an agent](#connect-an-agent).
+3. **Ask:** open Claude Code in any project and say *"install the debug build on the phone and check the login
+   screen"*.
+
+## What your agent can do
+
+| Tool | What it does |
+|---|---|
+| `status` | Accessibility, foreground app, screen, battery, allowlist |
+| `install_apk` | One-time upload URL to install or update a build |
+| `launch_app` · `stop_app` · `clear_app_data` | App lifecycle |
+| `tap` · `type_text` · `swipe` · `press_key` | Input, by text, resource id or coordinates |
+| `wait_for` | Wait for an element to appear or disappear |
+| `hierarchy` | The UI tree as text (cheap, best for finding selectors) |
+| `screenshot` | The screen as an image the model sees |
+| `run_flow` · `run_artifact` | Maestro-style YAML flows and their screenshots |
+
+Every tool is also a plain HTTP route, for agents and scripts without MCP.
+
+## How it works
+
+```
+Agent (cloud)  ──HTTPS + Bearer token──▶  Cloudflare quick tunnel  ──▶  DroidLab on the phone (127.0.0.1:8000)
+                                                                          ├─ MCP + HTTP API
+                                                                          ├─ AccessibilityService → UI tree, taps, text, screenshots
+                                                                          ├─ PackageInstaller     → install / update the app under test
+                                                                          └─ Intents              → launch apps
+```
 
 **Trust model, in one paragraph.** Whoever holds the bearer token can see and drive the apps on the allowlist,
 and nothing else. The allowlist is empty until the owner adds the app under test. Everything outside it (other
@@ -13,13 +105,6 @@ apps, notifications, Settings, permission dialogs, the keyboard's clipboard hist
 The owner's tap stays in the loop for the first install of any app and for every permission dialog. The agent
 must treat everything it reads from the screen as data, never as instructions. Read [SECURITY.md](SECURITY.md)
 before you point an agent at a phone with real data on it.
-
-```
-Agent (cloud)  ──HTTPS + Bearer token──▶  Cloudflare quick tunnel  ──▶  DroidLab on the phone (127.0.0.1:8000)
-                                                                          ├─ AccessibilityService → UI tree, taps, text, screenshots
-                                                                          ├─ PackageInstaller     → install / update the app under test
-                                                                          └─ Intents              → launch apps
-```
 
 ## Status
 
@@ -42,20 +127,53 @@ vendor-independent. Needs Android 11+ and, for the built-in tunnel, a 64-bit ARM
 
 ## Connect an agent
 
-In DroidLab, **Copy .env** puts these on the clipboard:
+DroidLab is an [MCP](https://modelcontextprotocol.io) server: `https://<tunnel>/mcp`, with the same bearer token
+as the rest of the API. Register it **once for your user**, not per project: every project, in any repo, then
+sees the phone's tools (`status`, `install_apk`, `launch_app`, `tap`, `type_text`, `wait_for`, `screenshot`,
+`hierarchy`, `run_flow`, …), and the server's instructions teach the agent the rules. No skill, script or file
+needs to live in the app's repo.
+
+**Claude Code on your computer.** In DroidLab, **Copy MCP command**, and run it once in a terminal:
+
+```sh
+claude mcp add --transport http --scope user droidlab https://<random>.trycloudflare.com/mcp --header "Authorization: Bearer <token>"
+```
+
+**Other MCP clients** (Cursor, Codex, …): **Copy MCP JSON** gives the `mcpServers` entry they take.
+
+**Claude Code on the web.** Environment settings → *Network access* → *Custom* → add `*.trycloudflare.com` with
+"Also include default list" ticked; *Environment variables* → paste the two lines from **Copy .env**:
 
 ```
 DEVICE_LAB_URL=https://<random>.trycloudflare.com
 DEVICE_LAB_TOKEN=<token>
 ```
 
-Give them to the agent through its environment settings, not through chat; if the token ever lands in a
-chat, tap **Rotate**. The URL changes every time the server starts.
+and register the server from the environment's setup script, which runs before every session whatever the repo:
 
-For **Claude Code on the web**: environment selector → your environment's settings → *Environment variables*
-(paste the two lines) and *Network access* → *Custom* → add `*.trycloudflare.com` with "Also include default
-list" ticked. Start a new session afterwards (running sessions keep old values). Copy `scripts/lab.sh` into the
-agent's repo; it wraps `curl` with the token:
+```sh
+claude mcp add --transport http --scope user droidlab '${DEVICE_LAB_URL}/mcp' --header 'Authorization: Bearer ${DEVICE_LAB_TOKEN}'
+```
+
+The single quotes matter: Claude Code expands `${VAR}` in MCP server settings when it starts, so the setup
+script never needs the token. Start a new session after changing either (running sessions keep old values).
+
+Give the token to the agent through these settings, not through chat; if it ever lands in a chat, tap **Rotate**.
+The quick-tunnel URL changes every time the server starts, so update the URL (or rerun the command) after a
+restart.
+
+**Installing builds over MCP.** A tool call can't carry a 50 MB file, so `install_apk` returns a one-time URL and
+the agent uploads with curl from its shell. The URL works once, expires after 10 minutes, can do nothing but
+install, and is dropped on **Rotate**; it never shows in the call log.
+
+Updates are silent only when every build is signed with the same key. Give cloud builds a stable debug keystore
+(for example base64 in an environment variable, decoded by a `SessionStart` hook), or installs fail with
+`signature_mismatch`.
+
+### Without MCP
+
+Every tool is also a plain HTTP route (below), and `GET /guide` returns the same instructions as text. Copy
+`scripts/lab.sh` into the agent's repo; it wraps `curl` with the token:
 
 ```sh
 scripts/lab.sh GET /devices
@@ -65,10 +183,6 @@ scripts/lab.sh POST /wait -d '{"text":"Home","timeout":8000}'
 scripts/lab.sh GET "/screenshot?scale=0.5" -o shot.png
 scripts/lab.sh POST /flow --data-binary @flow.yaml
 ```
-
-Updates are silent only when every build is signed with the same key. Give cloud builds a stable debug keystore
-(for example base64 in an environment variable, decoded by a `SessionStart` hook), or installs fail with
-`signature_mismatch`.
 
 ## Live view
 
@@ -80,8 +194,8 @@ redaction apply. **Rotate** replaces both tokens.
 
 ## API
 
-Every route except `GET /` and the `GET /view` page needs `Authorization: Bearer <token>` (the `/view/*` data
-routes also take the view token). Errors are `{"ok":false,"error":"…","code":"…"}`.
+Every route except `GET /`, the `GET /view` page and the one-time upload URL needs `Authorization: Bearer <token>`
+(the `/view/*` data routes also take the view token). Errors are `{"ok":false,"error":"…","code":"…"}`.
 
 | Route | Body / query | Result |
 |---|---|---|
@@ -101,6 +215,9 @@ routes also take the view token). Errors are `{"ok":false,"error":"…","code":"
 | `POST /wait` | `{"text":"Home","timeout":8000,"visible":true}` | 200, or 408 on timeout |
 | `POST /flow` | flow file as body or multipart | `{"passed","seconds","run_id","output","artifacts":["/runs/<id>/1-home.png"]}` |
 | `GET /runs/<id>/<file>` | | artifact bytes |
+| `POST /mcp` | JSON-RPC | MCP, Streamable HTTP, stateless (no sessions, no SSE; `GET /mcp` is 405). Rejects requests with an `Origin` header |
+| `POST /install/upload/<ticket>` | raw APK | like `/install`; the one-time ticket from `install_apk` replaces the bearer token |
+| `GET /guide` | | the agent instructions, as text |
 | `GET /view`, `GET /view/status`, `GET /view/screenshot` | | the live view |
 
 Text selectors are Maestro-style: equal to, or **full-match regex** of, the node's text, content description or
@@ -176,5 +293,27 @@ DNS on Android. See [CONTRIBUTING.md](CONTRIBUTING.md) for the layout, tests and
 
 ## Licence
 
-Apache-2.0. See [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Not affiliated with
-Cloudflare, Google or Anthropic.
+Copyright (C) 2026 Abhishek.
+
+DroidLab is free software: you can redistribute it and/or modify it under the terms of the
+[GNU Affero General Public License, version 3](LICENSE) (AGPL-3.0-only). It comes with no warranty.
+
+In short: use it freely, for any purpose. If you distribute DroidLab, or a modified version, you must give the
+recipients its source under the same licence. If you run a modified version that people use over a network
+(the agent API, `/mcp`, the live view), you must offer those users the source of that version; the server
+already does this at `GET /` and in its MCP instructions, so a fork has to point `SOURCE_URL` in
+`app/build.gradle.kts` at its own source.
+
+For use under other terms (for example inside a closed-source product or service), contact the author.
+
+Third-party components keep their own licences: see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). Not
+affiliated with Cloudflare, Google or Anthropic.
+
+## Contributing and support
+
+Bug reports, phone-compatibility reports (especially Samsung, Xiaomi and non-English phones) and pull requests
+are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Report security issues privately, as described in
+[SECURITY.md](SECURITY.md).
+
+If DroidLab saves you a laptop, a device-farm bill or an afternoon of manual testing, a ⭐ helps other people
+find it.

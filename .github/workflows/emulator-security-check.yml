@@ -45,7 +45,6 @@ jobs:
             sleep 4
             adb shell input keyevent KEYCODE_HOME
             adb forward tcp:8000 tcp:8000
-            export DEVICE_LAB_URL=http://localhost:8000
-            export DEVICE_LAB_TOKEN="$(adb shell run-as dev.droidlab.app cat files/debug-token.txt | head -1 | tr -d '\r')"
             adb shell dumpsys accessibility | grep -q "label=DroidLab" || { echo "accessibility service not bound"; exit 1; }
-            ANDROID_SERIAL=emulator-5554 scripts/security-check.sh --heavy
+            # The runner starts a new shell for every line, so the variables have to be set on the line that uses them.
+            DEVICE_LAB_URL=http://localhost:8000 DEVICE_LAB_TOKEN="$(adb shell run-as dev.droidlab.app cat files/debug-token.txt | head -1 | tr -d '\r')" ANDROID_SERIAL=emulator-5554 scripts/security-check.sh --heavy

@@ -41,6 +41,8 @@ sealed interface LabIntent {
     data object CopyTunnelCommand : LabIntent
     data object CopyTunnelUrl : LabIntent
     data object CopyEnv : LabIntent
+    data object CopyMcpCommand : LabIntent
+    data object CopyMcpJson : LabIntent
     data object CopyLiveView : LabIntent
     data object ShareLiveView : LabIntent
     data object CopyViewToken : LabIntent
@@ -56,6 +58,7 @@ sealed interface LabIntent {
     data object OpenInstallSources : LabIntent
     data object RequestBatteryExemption : LabIntent
     data object RequestNotifications : LabIntent
+    data object OpenSource : LabIntent
 }
 
 sealed interface LabEffect {
