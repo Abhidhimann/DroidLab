@@ -50,4 +50,4 @@ AGPL-3.0-only. The server offers its source at `GET /`, in its MCP instructions 
 ### Known limits
 
 No logcat; `FLAG_SECURE` screens can't be captured; force-stop, clear-data and install auto-confirm are tuned
-for English Pixel phones. See the README's *Known limits*.
+for English Pixel phones. See *Compatibility and known limits* in docs/GUIDE.md.
