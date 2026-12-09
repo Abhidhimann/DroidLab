@@ -18,6 +18,8 @@ data class LabState(
     val notificationsAllowed: Boolean = false,
     val autoConfirmInstall: Boolean = true,
     val allowlist: List<String> = emptyList(),
+    val fullControl: Boolean = false,
+    val confirmFullControl: Boolean = false,
     val newPackage: String = "",
     val newPackageError: String? = null,
     val log: List<CallLog.Entry> = emptyList(),
@@ -50,6 +52,10 @@ sealed interface LabIntent {
     data class NewPackageChanged(val value: String) : LabIntent
     data object AddPackage : LabIntent
     data class RemovePackage(val pkg: String) : LabIntent
+    /** Turning it on asks first ([ConfirmFullControl] / [DismissFullControl]); turning it off is immediate. */
+    data class SetFullControl(val enabled: Boolean) : LabIntent
+    data object ConfirmFullControl : LabIntent
+    data object DismissFullControl : LabIntent
     data class SetAutoConfirmInstall(val enabled: Boolean) : LabIntent
     data object ClearLog : LabIntent
     data object RefreshPermissions : LabIntent

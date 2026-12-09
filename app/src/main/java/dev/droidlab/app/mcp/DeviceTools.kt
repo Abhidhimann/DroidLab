@@ -7,6 +7,7 @@ import androidx.core.graphics.scale
 import dev.droidlab.app.AppGraph
 import dev.droidlab.app.BuildConfig
 import dev.droidlab.app.core.LabException
+import dev.droidlab.app.device.DeviceController
 import dev.droidlab.app.flow.FlowRunner
 import dev.droidlab.app.mcp.McpHandler.Companion.prop
 import dev.droidlab.app.mcp.McpHandler.Companion.schema
@@ -53,7 +54,7 @@ fun deviceTools(context: Context, graph: AppGraph): List<McpTool> {
         McpTool(
             name = "status",
             description = "Phone and server state: accessibility service on, foreground app (\"other\" or \"system: …\" when " +
-                "something not allowlisted is in front), busy, battery, screen on/locked, and the allowlist. Call it first.",
+                "something not allowlisted is in front), busy, battery, screen on/locked, fullControl and the allowlist. Call it first.",
             inputSchema = schema(),
             readOnly = true,
         ) { McpResult.text(LabJson.encodeToString(JsonElement.serializer(), statusJson(context, graph))) },
@@ -133,9 +134,10 @@ fun deviceTools(context: Context, graph: AppGraph): List<McpTool> {
 
         McpTool(
             name = "press_key",
-            description = "Presses a key: back, home, recents, enter (the keyboard's action key on the focused field) or hide_keyboard.",
+            description = "Presses a key: back, home, recents, enter (the keyboard's action key on the focused field) or hide_keyboard. " +
+                "With full control on: notifications and quick_settings open the shade.",
             inputSchema = schema(
-                "key" to prop("string", "The key", mapOf("enum" to JsonArray(listOf("back", "home", "recents", "enter", "hide_keyboard").map(::JsonPrimitive)))),
+                "key" to prop("string", "The key", mapOf("enum" to JsonArray(DeviceController.KEYS.map(::JsonPrimitive)))),
                 required = listOf("key"),
             ),
         ) { args ->

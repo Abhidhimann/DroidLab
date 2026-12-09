@@ -15,6 +15,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * this list: only DroidLab's own automation touches them (force-stop / clear / install confirm),
  * never the public routes. Otherwise a token holder could browse Settings, or install an APK
  * named like an absent helper package and grant it permissions.
+ *
+ * [fullControl] is the owner's opt-out of all of that: every app and system screen (Settings, permission
+ * dialogs, the notification shade, the keyboard) counts as allowlisted. DroidLab itself still never does.
+ * Only the owner can switch it, on the phone; no route or tool changes it.
  */
 class PackageAllowlist(context: Context) {
 
@@ -23,7 +27,16 @@ class PackageAllowlist(context: Context) {
     private val _packages = MutableStateFlow(prefs.getStringSet(KEY, null)?.toSet() ?: DEFAULTS)
     val packages: StateFlow<Set<String>> = _packages.asStateFlow()
 
-    fun contains(pkg: String?): Boolean = pkg != null && pkg != ownPackage && pkg in _packages.value
+    private val _fullControl = MutableStateFlow(prefs.getBoolean(KEY_FULL_CONTROL, false))
+    val fullControl: StateFlow<Boolean> = _fullControl.asStateFlow()
+
+    fun contains(pkg: String?): Boolean =
+        pkg != null && pkg != ownPackage && (_fullControl.value || pkg in _packages.value)
+
+    fun setFullControl(enabled: Boolean) {
+        _fullControl.value = enabled
+        prefs.edit { putBoolean(KEY_FULL_CONTROL, enabled) }
+    }
 
     /** Returns false when [pkg] isn't a valid package name, is DroidLab itself, or is a system helper. */
     fun add(pkg: String): Boolean {
@@ -43,6 +56,7 @@ class PackageAllowlist(context: Context) {
     companion object {
         private const val PREFS = "droidlab_allowlist"
         private const val KEY = "user_packages"
+        private const val KEY_FULL_CONTROL = "full_control"
         private val PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
 
         val INSTALLER_PACKAGES = setOf("com.google.android.packageinstaller", "com.android.packageinstaller")

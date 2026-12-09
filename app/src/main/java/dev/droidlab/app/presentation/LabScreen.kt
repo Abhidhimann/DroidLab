@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,7 +58,8 @@ fun LabScreen(state: LabState, onIntent: (LabIntent) -> Unit) {
             item { ServerCard(state, onIntent) }
             item { ConnectCard(state, onIntent) }
             item { SetupCard(state, onIntent) }
-            item { AllowlistCard(state, onIntent) }
+            item { FullControlCard(state, onIntent) }
+            if (!state.fullControl) item { AllowlistCard(state, onIntent) }
             item { LogHeader(state, onIntent) }
             if (state.rejected.count > 0) {
                 item {
@@ -223,8 +225,7 @@ private fun SetupCard(state: LabState, onIntent: (LabIntent) -> Unit) = Section(
         Switch(checked = state.autoConfirmInstall, onCheckedChange = { onIntent(LabIntent.SetAutoConfirmInstall(it)) })
     }
     Text(
-        "Keep the screen on and unlocked while tests run (Developer options → Stay awake). " +
-            "Turn on Do Not Disturb so notifications don't show up in screenshots.",
+        "Keep the screen on and unlocked while tests run (Developer options → Stay awake).",
         style = MaterialTheme.typography.bodySmall,
     )
 }
@@ -239,6 +240,26 @@ private fun SetupRow(done: Boolean, title: String, detail: String, actions: @Com
         }
     }
     if (!done) Row(Modifier.padding(start = 16.dp)) { actions() }
+}
+
+@Composable
+private fun FullControlCard(state: LabState, onIntent: (LabIntent) -> Unit) = Card(Modifier.fillMaxWidth()) {
+    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Full phone control", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Switch(checked = state.fullControl, onCheckedChange = { onIntent(LabIntent.SetFullControl(it)) })
+    }
+    if (state.confirmFullControl) {
+        AlertDialog(
+            onDismissRequest = { onIntent(LabIntent.DismissFullControl) },
+            title = { Text("Give the agent full control?") },
+            confirmButton = {
+                TextButton(onClick = { onIntent(LabIntent.ConfirmFullControl) }) {
+                    Text("Turn on", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { onIntent(LabIntent.DismissFullControl) }) { Text("Cancel") } },
+        )
+    }
 }
 
 @Composable

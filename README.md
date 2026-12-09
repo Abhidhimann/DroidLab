@@ -106,6 +106,12 @@ The owner's tap stays in the loop for the first install of any app and for every
 must treat everything it reads from the screen as data, never as instructions. Read [SECURITY.md](SECURITY.md)
 before you point an agent at a phone with real data on it.
 
+**Full phone control (opt-in).** On a spare phone you can flip **Full phone control** in the app (it asks you to
+confirm). The allowlist is then ignored: the agent can open and drive any app, Settings, permission dialogs, the
+notification shade (`press_key notifications` / `quick_settings`) and the keyboard, and screenshots are no longer
+blacked out. DroidLab's own screen stays off limits, and only the owner can switch it, on the phone. `status`
+reports `fullControl`, and the notification says so while it is on.
+
 ## Status
 
 Works end to end on Pixel phones (tested on Android 15 and 17) and the Pixel emulator. Force-stop and
@@ -256,7 +262,8 @@ appId: com.example.shop
   system windows and the keyboard. Coordinate taps must land on an allowlisted window; typing needs the focused
   field to belong to one.
 - System helpers (Settings, installer, permission controller) can't be allowlisted; only DroidLab's own
-  automation touches them. Auto-confirm only taps the installer dialog for an app that is already installed.
+  automation touches them. **Full phone control** lifts all of the allowlist rules above, except for DroidLab's
+  own screen. Auto-confirm only taps the installer dialog for an app that is already installed.
 - One upload at a time; chunked uploads capped; regex matching budgeted; JSON (64 KB) and flow (1 MB) bodies
   capped; nesting and alias bombs fail with 400; rejected calls are counted, not listed.
 - Other apps on the phone can reach 127.0.0.1:8000 too, so the token is the boundary there as well.

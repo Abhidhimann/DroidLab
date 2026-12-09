@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -48,7 +49,15 @@ class LabForegroundService : Service() {
         // specialUse only exists from API 34; older releases reject a type the manifest doesn't declare.
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(port), type)
-        if (server == null) startServer(port)
+        if (server == null) {
+            startServer(port)
+            // Keeps the full-control warning in the notification current while the server runs.
+            scope.launch {
+                graph.allowlist.fullControl.drop(1).collect {
+                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(port))
+                }
+            }
+        }
         return START_NOT_STICKY
     }
 
@@ -106,7 +115,10 @@ class LabForegroundService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.notification_title))
-            .setContentText(getString(R.string.notification_text, port))
+            .setContentText(
+                if (graph.allowlist.fullControl.value) getString(R.string.notification_text_full_control, port)
+                else getString(R.string.notification_text, port)
+            )
             .setOngoing(true)
             .setContentIntent(open)
             .addAction(0, getString(R.string.notification_stop), stop)

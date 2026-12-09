@@ -9,6 +9,7 @@ which parts, what it does not protect against, and how to report a problem.
 |---|---|---|
 | Anyone who learns the tunnel URL | `GET /` (endpoint list, version). Everything else, `/mcp` included, is 401. | A 256-bit random bearer token, compared in constant time. Rejected calls are counted on the owner's screen. Bodies are never read before the token check. |
 | A token holder (the agent, or a leaked token) | See and drive **allowlisted apps only**: install and launch them, read their UI tree and screenshots, tap, type, swipe, run flows, force-stop and clear their data. | The allowlist (empty by default). Anything else in front returns 403 without naming the app; screenshots refuse other apps' windows and black out system windows and the keyboard; typing checks the focused field's owner; taps must land on an allowlisted window. Settings, the installer and permission dialogs can never be allowlisted, so the agent can't grant permissions, enable services or change device settings. First installs need the owner's tap. One request at a time; upload sizes, body sizes, regex time and parser depth are capped. |
+| A token holder while the owner has **Full phone control** on | Everything above, for every app and system screen: Settings, permission dialogs, the notification shade, the keyboard, other apps' content. | Only DroidLab's own screen (it shows the token) stays refused. The switch is owner-only (on the phone, behind a confirmation; no route or tool changes it), off by default, reported by `status`, and shown in the server notification. Use it only on a phone without personal data. |
 | A holder of a one-time upload URL (`install_apk`) | One `POST` of an APK, within 10 minutes, installed under exactly the same rules as `/install`. | The ticket in the URL is 256 random bits, single use (spent before the body is read, whatever the outcome), in memory only, at most 8 open, and dropped on **Rotate** or a restart. It is redacted from the call log. |
 | A holder of the live-view token | Watch frames and read status, with the same allowlist and redaction. | The view token is only accepted on `/view/*`. |
 | Another app on the same phone | Reach 127.0.0.1:8000 (needs the token), read the tunnel hostname from cloudflared's metrics port (127.0.0.1:20241), and reach the quick-tunnel relay port for the few seconds it exists at start. | The token. The relay accepts one bounded request and closes once the tunnel is registered. |
@@ -24,6 +25,8 @@ which parts, what it does not protect against, and how to report a problem.
   files for emulator-based tests. Use release builds on a phone that others can plug into.
 - **A compromised phone or a rogue accessibility service.** Out of scope.
 - **Mistakes in the allowlist.** If the owner allowlists a chat or banking app, the agent can read it.
+- **Full phone control.** With it on, the allowlist protections are off by the owner's choice; a leaked token
+  is then a leaked phone.
 - **Secure flag screens** are black, which is a limit, not a protection you should rely on.
 
 ## Supported versions
