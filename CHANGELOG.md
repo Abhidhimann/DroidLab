@@ -4,17 +4,7 @@ Each `## vX.Y.Z` section becomes the notes of the GitHub release with that tag.
 
 ## Unreleased
 
-- **Named tunnel**: run the built-in tunnel on your own Cloudflare hostname, so the URL (and the agent's MCP
-  settings) stay the same across restarts. Set it under **Use named tunnel** with the hostname and the
-  connector token, which is stored encrypted. `status` reports the tunnel `mode`. The README gains a section on
-  quick-tunnel limits.
-
-- **App icon**: DroidLab has its own adaptive launcher icon (a phone with a tap target, driven remotely) with a
-  themed-icon layer for Android 13+, a matching notification icon, and `docs/assets/icon.svg` / `icon-512.png`.
-- **Full phone control** (opt-in, owner-only switch with a confirmation): ignores the allowlist so the agent can
-  drive every app, Settings, permission dialogs, notifications and the keyboard. DroidLab's own screen stays
-  off limits. New `press_key` keys `notifications` and `quick_settings` (full control only); `status` reports
-  `fullControl`.
+Nothing yet.
 
 ## v0.1.0
 
@@ -32,16 +22,23 @@ into a test device a cloud coding agent can drive: no laptop, no USB, no root.
   an APK.
 - **HTTP API** for agents without MCP: install (whole or chunked), launch, stop, clear, tap, type, swipe, key,
   wait, UI hierarchy, screenshots, and Maestro-style flows with screenshot artifacts.
-- **Built-in Cloudflare quick tunnel**, so the phone is reachable from a cloud container without a laptop.
+- **Built-in Cloudflare tunnel**, so the phone is reachable from a cloud container without a laptop: a quick
+  tunnel with no account, or a **named tunnel** on your own hostname, whose URL (and the agent's MCP settings)
+  stays the same across restarts. Its connector token is stored encrypted; `status` reports the tunnel `mode`.
 - **Live view** in any browser with a separate read-only token.
+- **Adaptive app icon**, with a themed-icon layer for Android 13+ and a matching notification icon.
 
 ### Safety model
 
 - An allowlist decides which apps the agent can see or touch; it is empty until you add the app under test.
 - System screens, other apps, notifications and the keyboard are refused or blacked out.
 - The owner's tap stays in the loop for the first install of an app and every permission dialog.
+- **Full phone control** (opt-in, for spare phones): an owner-only switch on the phone, behind a confirmation,
+  that lifts the allowlist so the agent can drive every app, Settings, permission dialogs, the notification shade
+  (`press_key` `notifications` / `quick_settings`) and the keyboard. DroidLab's own screen stays off limits;
+  `status` and the server notification show when it is on.
 - 256-bit bearer token, encrypted with an Android Keystore key, rotatable from the app.
-- See [SECURITY.md](SECURITY.md) for the full threat model.
+- See [SECURITY.md](https://github.com/Abhidhimann/DroidLab/blob/master/SECURITY.md) for the full threat model.
 
 ### Licence
 
@@ -50,4 +47,4 @@ AGPL-3.0-only. The server offers its source at `GET /`, in its MCP instructions 
 ### Known limits
 
 No logcat; `FLAG_SECURE` screens can't be captured; force-stop, clear-data and install auto-confirm are tuned
-for English Pixel phones. See *Compatibility and known limits* in docs/GUIDE.md.
+for English Pixel phones. See [Compatibility and known limits](https://github.com/Abhidhimann/DroidLab/blob/master/docs/GUIDE.md#compatibility-and-known-limits).
