@@ -87,8 +87,11 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
                 copy("DEVICE_LAB_URL and DEVICE_LAB_TOKEN", "DEVICE_LAB_URL=$url\nDEVICE_LAB_TOKEN=${graph.tokens.token.value}", sensitive = true)
             }
             // Registers the phone once for every project (user scope), so no repo needs a skill or script.
+            // `claude mcp add` refuses a name that already exists, so drop any older entry first: the command
+            // can then be rerun after a restart (new quick-tunnel URL) or a Rotate (new token).
             LabIntent.CopyMcpCommand -> tunnelUrl()?.let { url ->
-                val command = "claude mcp add --transport http --scope user droidlab $url/mcp " +
+                val command = "claude mcp remove --scope user droidlab 2>/dev/null; " +
+                    "claude mcp add --transport http --scope user droidlab $url/mcp " +
                     "--header \"Authorization: Bearer ${graph.tokens.token.value}\""
                 copy("MCP command", command, sensitive = true)
             }

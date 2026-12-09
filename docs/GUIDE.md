@@ -37,8 +37,12 @@ needs to live in the app's repo.
 **Claude Code on your computer.** In DroidLab, **Copy MCP command**, and run it once in a terminal:
 
 ```sh
-claude mcp add --transport http --scope user droidlab https://<random>.trycloudflare.com/mcp --header "Authorization: Bearer <token>"
+claude mcp remove --scope user droidlab 2>/dev/null; claude mcp add --transport http --scope user droidlab https://<random>.trycloudflare.com/mcp --header "Authorization: Bearer <token>"
 ```
+
+The command first removes any older `droidlab` entry, because `claude mcp add` refuses a name that already
+exists (*"MCP server droidlab already exists in user config"*). So after a restart or a **Rotate**, copy and run
+it again. In Windows PowerShell, leave out `2>/dev/null` (the removal then just prints a note on first run).
 
 **Other MCP clients** (Cursor, Codex, …): **Copy MCP JSON** gives the `mcpServers` entry they take.
 
@@ -53,7 +57,7 @@ DEVICE_LAB_TOKEN=<token>
 and register the server from the environment's setup script, which runs before every session whatever the repo:
 
 ```sh
-claude mcp add --transport http --scope user droidlab '${DEVICE_LAB_URL}/mcp' --header 'Authorization: Bearer ${DEVICE_LAB_TOKEN}'
+claude mcp remove --scope user droidlab 2>/dev/null; claude mcp add --transport http --scope user droidlab '${DEVICE_LAB_URL}/mcp' --header 'Authorization: Bearer ${DEVICE_LAB_TOKEN}'
 ```
 
 The single quotes matter: Claude Code expands `${VAR}` in MCP server settings when it starts, so the setup
@@ -65,7 +69,7 @@ variables (or your shell): small tool sets like DroidLab's then load from the fi
 works: *"use the droidlab tools"*.
 
 Give the token to the agent through these settings, not through chat; if it ever lands in a chat, tap **Rotate**.
-The quick-tunnel URL changes every time the server starts, so update the URL (or rerun the command) after a
+The quick-tunnel URL changes every time the server starts, so copy and rerun the MCP command after a
 restart, or set up a [named tunnel](#named-tunnel), whose URL never changes.
 
 **Installing builds over MCP.** A tool call can't carry a 50 MB file, so `install_apk` returns a one-time URL and
