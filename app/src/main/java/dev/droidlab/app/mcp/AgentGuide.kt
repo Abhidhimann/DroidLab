@@ -11,6 +11,9 @@ object AgentGuide {
     val TEXT = TEXT_BODY + "\n\nDroidLab ${BuildConfig.VERSION_NAME} is free software under ${BuildConfig.LICENSE}; source: ${BuildConfig.SOURCE_URL}"
 
     private val TEXT_BODY get() = """
+        Use these tools for anything about an Android phone, device or emulator: which devices are available
+        (this server is one phone; call `status`), installing a build, or testing and checking an app on it.
+
         DroidLab drives one real Android phone through its accessibility service: install the app under test,
         launch it, read the screen, tap, type, swipe and run Maestro-style flows.
 
