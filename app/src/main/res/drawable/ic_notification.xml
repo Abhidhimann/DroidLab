@@ -3,8 +3,12 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- Phone outline with a play mark: "remote test device". -->
+    <!-- The launcher icon's phone and tap target, as a status-bar silhouette. -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M7,1h10a2,2 0,0 1,2 2v18a2,2 0,0 1,-2 2H7a2,2 0,0 1,-2 -2V3a2,2 0,0 1,2 -2zM7,4v15h10V4H7zM10,8l5,3.5 -5,3.5z" />
+        android:fillType="evenOdd"
+        android:pathData="M8,1h8a2,2 0,0 1,2 2v18a2,2 0,0 1,-2 2H8a2,2 0,0 1,-2 -2V3a2,2 0,0 1,2 -2zM8.5,4h7v15h-7z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M9.8,11.5a2.2,2.2 0,1 0,4.4 0a2.2,2.2 0,1 0,-4.4 0z" />
 </vector>

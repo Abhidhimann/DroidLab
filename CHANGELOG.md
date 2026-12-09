@@ -4,6 +4,8 @@ Each `## vX.Y.Z` section becomes the notes of the GitHub release with that tag.
 
 ## Unreleased
 
+- **App icon**: DroidLab has its own adaptive launcher icon (a phone with a tap target, driven remotely) with a
+  themed-icon layer for Android 13+, a matching notification icon, and `docs/assets/icon.svg` / `icon-512.png`.
 - **Full phone control** (opt-in, owner-only switch with a confirmation): ignores the allowlist so the agent can
   drive every app, Settings, permission dialogs, notifications and the keyboard. DroidLab's own screen stays
   off limits. New `press_key` keys `notifications` and `quick_settings` (full control only); `status` reports
