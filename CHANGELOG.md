@@ -4,6 +4,12 @@ Each `## vX.Y.Z` section becomes the notes of the GitHub release with that tag.
 
 ## Unreleased
 
+Nothing yet.
+
+## v0.1.1
+
+### Fixed
+
 - **Copy MCP command** can be rerun: it removes any older `droidlab` entry before adding the new one, so
   re-registering after a server restart or a **Rotate** no longer fails with *"MCP server droidlab already
   exists in user config"*.
