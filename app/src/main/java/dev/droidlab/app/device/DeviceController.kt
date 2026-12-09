@@ -271,15 +271,21 @@ class DeviceController(private val context: Context, private val allowlist: Pack
     }
 
     suspend fun key(key: String) {
+        if (key in FULL_CONTROL_KEYS && !allowlist.fullControl.value) {
+            throw LabException(403, "full_control_off", "\"$key\" needs full phone control, which the owner has not turned on")
+        }
         // Home only leaves the current app, so it is allowed from anywhere; the rest act on the foreground app.
-        val service = if (key == "home") ready() else readyForeground()
+        // Full-control keys open system UI, which full control allows anyway.
+        val service = if (key == "home" || key in FULL_CONTROL_KEYS) ready() else readyForeground()
         val ok = when (key) {
             "back" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
             "home" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
             "recents" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS)
             "hide_keyboard" -> true.also { TextInput.hideKeyboard(service) }
             "enter" -> TextInput.pressEnter(allowedFocusedField(service))
-            else -> throw LabException.badRequest("unknown key \"$key\"; use back, home, recents, enter or hide_keyboard")
+            "notifications" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
+            "quick_settings" -> service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)
+            else -> throw LabException.badRequest("unknown key \"$key\"; use ${KEYS.joinToString()}")
         }
         if (!ok) throw LabException(500, "key_failed", "global action $key failed")
     }
@@ -296,9 +302,13 @@ class DeviceController(private val context: Context, private val allowlist: Pack
 
     // endregion
 
-    private companion object {
-        const val POLL_MS = 250L
-        const val FOREGROUND_ATTEMPTS = 4
-        const val MAX_DEPTH = 200
+    companion object {
+        /** Keys that open system UI: only with full control. */
+        val FULL_CONTROL_KEYS = listOf("notifications", "quick_settings")
+        val KEYS = listOf("back", "home", "recents", "enter", "hide_keyboard") + FULL_CONTROL_KEYS
+
+        private const val POLL_MS = 250L
+        private const val FOREGROUND_ATTEMPTS = 4
+        private const val MAX_DEPTH = 200
     }
 }

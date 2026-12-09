@@ -1,9 +1,10 @@
 <resources>
     <string name="app_name">DroidLab</string>
     <string name="accessibility_label">DroidLab</string>
-    <string name="accessibility_description">Lets DroidLab\'s test server read the screen of allowlisted apps, tap, type and take screenshots for remote testing. It never acts on apps outside the allowlist.</string>
+    <string name="accessibility_description">Lets DroidLab\'s test server read the screen of allowlisted apps, tap, type and take screenshots for remote testing. It never acts on apps outside the allowlist unless you turn on full phone control in DroidLab.</string>
     <string name="notification_channel">Test server</string>
     <string name="notification_title">DroidLab server running</string>
     <string name="notification_text">127.0.0.1:%1$d · tap Stop to end it</string>
     <string name="notification_stop">Stop</string>
+    <string name="notification_text_full_control">FULL PHONE CONTROL ON · 127.0.0.1:%1$d</string>
 </resources>

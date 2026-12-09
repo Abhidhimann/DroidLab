@@ -36,7 +36,7 @@ val ENDPOINTS = listOf(
     "POST /tap {x,y} | {text,index} | {id,index}",
     "POST /type {text,erase}",
     "POST /swipe {from:[x,y],to:[x,y],ms}",
-    "POST /key {key: back|home|recents|enter|hide_keyboard}",
+    "POST /key {key: back|home|recents|enter|hide_keyboard|notifications|quick_settings} (last two: full control only)",
     "POST /wait {text,timeout,visible}",
     "POST /flow (Maestro YAML subset or {\"steps\":[...]})",
     "GET /runs/<id>/<file>",
@@ -124,6 +124,7 @@ fun statusJson(context: Context, graph: AppGraph): JsonObject {
             put("on", device.isScreenOn())
             put("locked", device.isLocked())
         }
+        put("fullControl", graph.allowlist.fullControl.value)
         putJsonArray("allowlist") { graph.allowlist.packages.value.sorted().forEach { add(it) } }
     }
 }

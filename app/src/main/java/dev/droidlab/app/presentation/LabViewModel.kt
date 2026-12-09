@@ -53,6 +53,7 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { graph.tokens.token.collect { t -> _state.update { it.copy(token = t) } } }
         viewModelScope.launch { graph.tokens.viewToken.collect { t -> _state.update { it.copy(viewToken = t) } } }
         viewModelScope.launch { graph.allowlist.packages.collect { p -> _state.update { it.copy(allowlist = p.sorted()) } } }
+        viewModelScope.launch { graph.allowlist.fullControl.collect { on -> _state.update { it.copy(fullControl = on) } } }
         viewModelScope.launch { graph.callLog.entries.collect { l -> _state.update { it.copy(log = l) } } }
         viewModelScope.launch { graph.callLog.rejected.collect { r -> _state.update { it.copy(rejected = r) } } }
         viewModelScope.launch { LabAccessibilityService.connected.collect { on -> _state.update { it.copy(accessibilityOn = on) } } }
@@ -111,6 +112,13 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
             is LabIntent.NewPackageChanged -> _state.update { it.copy(newPackage = intent.value.trim(), newPackageError = null) }
             LabIntent.AddPackage -> addPackage()
             is LabIntent.RemovePackage -> graph.allowlist.remove(intent.pkg)
+            is LabIntent.SetFullControl ->
+                if (intent.enabled) _state.update { it.copy(confirmFullControl = true) } else graph.allowlist.setFullControl(false)
+            LabIntent.ConfirmFullControl -> {
+                graph.allowlist.setFullControl(true)
+                _state.update { it.copy(confirmFullControl = false) }
+            }
+            LabIntent.DismissFullControl -> _state.update { it.copy(confirmFullControl = false) }
             is LabIntent.SetAutoConfirmInstall -> graph.prefs.setAutoConfirmInstall(intent.enabled)
             LabIntent.ClearLog -> graph.callLog.clear()
             LabIntent.RefreshPermissions -> refreshPermissions()

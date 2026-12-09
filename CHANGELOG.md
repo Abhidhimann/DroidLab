@@ -2,6 +2,13 @@
 
 Each `## vX.Y.Z` section becomes the notes of the GitHub release with that tag.
 
+## Unreleased
+
+- **Full phone control** (opt-in, owner-only switch with a confirmation): ignores the allowlist so the agent can
+  drive every app, Settings, permission dialogs, notifications and the keyboard. DroidLab's own screen stays
+  off limits. New `press_key` keys `notifications` and `quick_settings` (full control only); `status` reports
+  `fullControl`.
+
 ## v0.1.0
 
 First public release. DroidLab turns a spare Android phone (Android 11+, 64-bit ARM for the built-in tunnel)
