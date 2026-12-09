@@ -102,10 +102,7 @@ class LabForegroundService : Service() {
     }
 
     private fun notification(port: Int): Notification {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, getString(R.string.notification_channel), NotificationManager.IMPORTANCE_LOW)
-        )
+        createChannel(this)
         val stop = PendingIntent.getService(
             this, 0, Intent(this, LabForegroundService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
         )
@@ -120,6 +117,10 @@ class LabForegroundService : Service() {
                 else getString(R.string.notification_text, port)
             )
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            // Android 12+ may otherwise hold a service notification back for up to 10 s.
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(open)
             .addAction(0, getString(R.string.notification_stop), stop)
             .build()
@@ -127,10 +128,25 @@ class LabForegroundService : Service() {
 
     companion object {
         private const val TAG = "LabForegroundService"
-        private const val CHANNEL_ID = "server"
+        const val CHANNEL_ID = "server_status"
+        // IMPORTANCE_LOW: Android files it under "Silent", with no status-bar icon. Channels can't be raised later.
+        private const val OLD_CHANNEL_ID = "server"
         private const val NOTIFICATION_ID = 1
         private const val STOP_TIMEOUT_MS = 3_000L
         private const val ACTION_STOP = "dev.droidlab.app.STOP"
+
+        /** Default importance, so the running server shows in the status bar, but without sound or vibration. */
+        fun createChannel(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            manager.deleteNotificationChannel(OLD_CHANNEL_ID)
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, context.getString(R.string.notification_channel), NotificationManager.IMPORTANCE_DEFAULT)
+                    .apply {
+                        setSound(null, null)
+                        enableVibration(false)
+                    }
+            )
+        }
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, LabForegroundService::class.java))
