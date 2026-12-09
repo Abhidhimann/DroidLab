@@ -50,7 +50,7 @@ Agent:  install_apk → launch_app → tap "Add to cart" ×2 → hierarchy → s
    ([details](docs/GUIDE.md#set-up-the-phone)).
 2. **Agent:** tap **Copy MCP command** in DroidLab and run it once on your computer:
    ```sh
-   claude mcp add --transport http --scope user droidlab https://<random>.trycloudflare.com/mcp --header "Authorization: Bearer <token>"
+   claude mcp remove --scope user droidlab 2>/dev/null; claude mcp add --transport http --scope user droidlab https://<random>.trycloudflare.com/mcp --header "Authorization: Bearer <token>"
    ```
    For Claude Code on the web and other clients, see [Connect an agent](docs/GUIDE.md#connect-an-agent).
 3. **Ask:** in any project, say *"install the debug build on the phone and check the login screen"*.
