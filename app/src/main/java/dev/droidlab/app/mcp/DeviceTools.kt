@@ -53,7 +53,7 @@ fun deviceTools(context: Context, graph: AppGraph): List<McpTool> {
     return listOf(
         McpTool(
             name = "status",
-            description = "Phone and server state: accessibility service on, foreground app (\"other\" or \"system: …\" when " +
+            description = "The connected Android phone (the only device; use it to list devices) and its state: accessibility service on, foreground app (\"other\" or \"system: …\" when " +
                 "something not allowlisted is in front), busy, battery, screen on/locked, fullControl and the allowlist. Call it first.",
             inputSchema = schema(),
             readOnly = true,
