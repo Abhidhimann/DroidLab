@@ -3,6 +3,7 @@ package dev.droidlab.app.presentation
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Application
+import android.app.NotificationManager
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -13,6 +14,7 @@ import android.os.Build
 import android.os.PersistableBundle
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
@@ -137,7 +139,7 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
             LabIntent.OpenAppInfo -> emit(LabEffect.Launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri())))
             LabIntent.OpenInstallSources -> emit(LabEffect.Launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri())))
             LabIntent.RequestBatteryExemption -> requestBatteryExemption()
-            LabIntent.RequestNotifications -> emit(LabEffect.RequestNotificationPermission)
+            LabIntent.RequestNotifications -> requestNotifications()
             LabIntent.OpenSource -> emit(LabEffect.Launch(Intent(Intent.ACTION_VIEW, BuildConfig.SOURCE_URL.toUri())))
         }
     }
@@ -149,7 +151,7 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         graph.prefs.setPort(port)
-        if (!_state.value.notificationsAllowed) emit(LabEffect.RequestNotificationPermission)
+        if (!_state.value.notificationsAllowed) requestNotifications()
         LabForegroundService.start(app)
     }
 
@@ -203,9 +205,30 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
         emit(LabEffect.Launch(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri())))
     }
 
+    private fun hasNotificationPermission() = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+        ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    /** Asks for the permission; if it's granted but notifications or the server's channel are off, opens Settings. */
+    private fun requestNotifications() {
+        if (!hasNotificationPermission()) {
+            emit(LabEffect.RequestNotificationPermission)
+            return
+        }
+        LabForegroundService.createChannel(app)
+        val manager = NotificationManagerCompat.from(app)
+        val intent = if (manager.areNotificationsEnabled()) {
+            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_CHANNEL_ID, LabForegroundService.CHANNEL_ID)
+        } else {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        }
+        emit(LabEffect.Launch(intent.putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName)))
+    }
+
     private fun refreshPermissions() {
-        val notifications = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        val manager = NotificationManagerCompat.from(app)
+        // The permission alone isn't enough: notifications can be off for the app or for the server's channel.
+        val notifications = hasNotificationPermission() && manager.areNotificationsEnabled() &&
+            manager.getNotificationChannel(LabForegroundService.CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
         _state.update {
             it.copy(
                 canInstallPackages = app.packageManager.canRequestPackageInstalls(),

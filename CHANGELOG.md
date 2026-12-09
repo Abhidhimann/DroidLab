@@ -13,6 +13,9 @@ Nothing yet.
 - **Copy MCP command** can be rerun: it removes any older `droidlab` entry before adding the new one, so
   re-registering after a server restart or a **Rotate** no longer fails with *"MCP server droidlab already
   exists in user config"*.
+- **The "server running" notification is visible again**: it showed as a silent notification, with no
+  status-bar icon and collapsed at the bottom of the shade. It now appears at once with an icon (still without
+  sound), and the **Notifications** setup row also notices notifications turned off in Settings.
 
 ## v0.1.0
 

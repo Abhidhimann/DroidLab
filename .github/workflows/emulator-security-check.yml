@@ -32,11 +32,14 @@ jobs:
           disable-animations: true
           script: |
             adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb shell pm grant dev.droidlab.app android.permission.POST_NOTIFICATIONS
             adb shell svc power stayon true
             adb shell input keyevent KEYCODE_WAKEUP
             adb shell wm dismiss-keyguard
             adb shell am start -n dev.droidlab.app/.MainActivity --ez droidlab.debug.start_server true --ez droidlab.debug.export_token true
             sleep 8
+            # The running server must show a visible (not "Silent") notification.
+            adb shell dumpsys notification --noredact | grep "pkg=dev.droidlab.app" | grep "importance=3" || { echo "server notification missing or silent"; exit 1; }
             # The service only binds reliably once the app has run; writing the setting straight after install can be ignored.
             adb shell settings put secure enabled_accessibility_services none
             sleep 1
