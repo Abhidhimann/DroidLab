@@ -8,8 +8,8 @@
 An MCP server that runs *on the phone*: your agent installs builds, taps, types, reads the screen and runs flows,
 from the cloud, with no laptop, no USB and no root.
 
-[![CI](https://github.com/Abhidhimann/Pocket-Lab/actions/workflows/ci.yml/badge.svg)](https://github.com/Abhidhimann/Pocket-Lab/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Abhidhimann/Pocket-Lab?include_prereleases&label=release)](https://github.com/Abhidhimann/Pocket-Lab/releases)
+[![CI](https://github.com/Abhidhimann/DroidLab/actions/workflows/ci.yml/badge.svg)](https://github.com/Abhidhimann/DroidLab/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Abhidhimann/DroidLab?include_prereleases&label=release)](https://github.com/Abhidhimann/DroidLab/releases)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 [![MCP](https://img.shields.io/badge/MCP-server-3ddc84)](#connect-an-agent)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B-3ddc84?logo=android&logoColor=white)

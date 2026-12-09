@@ -79,9 +79,11 @@ Then:
 
 1. Bump `versionCode` and `versionName` in `app/build.gradle.kts` (the tag must match `versionName`).
 2. Add a `## vX.Y.Z` section to `CHANGELOG.md`: it becomes the release notes.
-3. Merge to `master`, then tag that commit and push the tag:
+3. Merge to `master`. Optionally run **Actions → Release → Run workflow** on `master` first: a dry run that checks
+   the secrets, builds and signs the APK and keeps it as a workflow artifact, without publishing anything.
+4. Tag the merge commit and push the tag:
    `git tag -a vX.Y.Z -m "DroidLab vX.Y.Z" && git push origin vX.Y.Z`
 
 The workflow checks the secrets, the tag and the changelog first, then attaches `droidlab-vX.Y.Z.apk` and its
-SHA-256 to the release. GitHub adds the source archives, which together with the licence satisfy AGPL's
+SHA-256 to the release, and adds the APK's checksum and the signing certificate's SHA-256 to the notes. GitHub adds the source archives, which together with the licence satisfy AGPL's
 source requirement for the APK.
