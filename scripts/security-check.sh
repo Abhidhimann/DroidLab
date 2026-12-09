@@ -91,6 +91,7 @@ python3 -c "print('{\"zzz\":' + '['*30000 + ']'*30000 + '}')" > "$TMP/nested.jso
 check "JSON 30k-deep unknown key"     400 "$(code -X POST -H "$A" "$U/tap" --data-binary @"$TMP/nested.json")"
 check "full-control key while off"   403 "$(code -X POST -H "$A" "$U/key" -H 'Content-Type: application/json' -d '{"key":"notifications"}')"
 check "status reports fullControl"   false "$(curl -s -H "$A" "$U/status" | python3 -c "import json,sys; print(str(json.load(sys.stdin)['fullControl']).lower())" 2>/dev/null)"
+check "status reports tunnel mode"  quick "$(curl -s -H "$A" "$U/status" | python3 -c "import json,sys; print(json.load(sys.stdin)['tunnel']['mode'])" 2>/dev/null)"
 check "JSON x=1e999"                  400 "$(code -X POST -H "$A" "$U/tap" -d '{"x":1e999,"y":1}')"
 check "JSON NaN"                      400 "$(code -X POST -H "$A" "$U/tap" -d '{"x":NaN,"y":1}')"
 check "invalid JSON"                  400 "$(code -X POST -H "$A" "$U/tap" -d '{"x":')"

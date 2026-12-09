@@ -4,6 +4,11 @@ Each `## vX.Y.Z` section becomes the notes of the GitHub release with that tag.
 
 ## Unreleased
 
+- **Named tunnel**: run the built-in tunnel on your own Cloudflare hostname, so the URL (and the agent's MCP
+  settings) stay the same across restarts. Set it under **Use named tunnel** with the hostname and the
+  connector token, which is stored encrypted. `status` reports the tunnel `mode`. The README gains a section on
+  quick-tunnel limits.
+
 - **App icon**: DroidLab has its own adaptive launcher icon (a phone with a tap target, driven remotely) with a
   themed-icon layer for Android 13+, a matching notification icon, and `docs/assets/icon.svg` / `icon-512.png`.
 - **Full phone control** (opt-in, owner-only switch with a confirmation): ignores the allowlist so the agent can

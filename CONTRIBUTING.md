@@ -13,7 +13,7 @@ app/src/main/java/dev/droidlab/app/
   device/                     DeviceController (allowlist checks, taps, waits), UiTreeBuilder, Screenshotter,
                               TextInput, Gestures, ApkInstaller, SettingsAutomation
   flow/                       FlowParser (Maestro subset), FlowRunner, RunStore
-  tunnel/                     TunnelManager (bundled cloudflared), QuickTunnelRelay
+  tunnel/                     TunnelManager (bundled cloudflared), QuickTunnelRelay, NamedTunnel
   presentation/               Compose settings screen (MVI: LabContract, LabViewModel, LabScreen)
 app/src/main/assets/view.html the live view page
 scripts/                      lab.sh (agent side), security-check.sh (black-box regression)

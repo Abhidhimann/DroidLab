@@ -22,6 +22,7 @@ import dev.droidlab.app.graph
 import dev.droidlab.app.server.ServerState
 import dev.droidlab.app.service.LabAccessibilityService
 import dev.droidlab.app.service.LabForegroundService
+import dev.droidlab.app.tunnel.NamedTunnel
 import dev.droidlab.app.tunnel.TunnelManager
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -61,6 +62,7 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { graph.tunnel.state.collect { t -> _state.update { it.copy(tunnel = t) } } }
         viewModelScope.launch { graph.tunnel.log.collect { l -> _state.update { it.copy(tunnelLog = l.takeLast(TUNNEL_LOG_LINES)) } } }
         viewModelScope.launch { graph.prefs.builtInTunnel.collect { on -> _state.update { it.copy(builtInTunnel = on) } } }
+        viewModelScope.launch { graph.tokens.namedTunnel.collect { t -> _state.update { it.copy(namedHost = t?.hostname) } } }
         _state.update { it.copy(tunnelAvailable = graph.tunnel.isAvailable) }
         refreshPermissions()
     }
@@ -109,6 +111,12 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
                 emit(LabEffect.Launch(Intent.createChooser(send, "Share live view link")))
             }
             is LabIntent.SetBuiltInTunnel -> setBuiltInTunnel(intent.enabled)
+            LabIntent.EditNamedTunnel -> _state.update { it.copy(editingNamed = true) }
+            is LabIntent.NamedHostChanged -> _state.update { it.copy(namedHostInput = intent.value, namedError = null) }
+            is LabIntent.NamedTokenChanged -> _state.update { it.copy(namedTokenInput = intent.value, namedError = null) }
+            LabIntent.SaveNamedTunnel -> saveNamedTunnel()
+            LabIntent.CancelNamedTunnel -> closeNamedEditor()
+            LabIntent.RemoveNamedTunnel -> setNamedTunnel(null)
             is LabIntent.NewPackageChanged -> _state.update { it.copy(newPackage = intent.value.trim(), newPackageError = null) }
             LabIntent.AddPackage -> addPackage()
             is LabIntent.RemovePackage -> graph.allowlist.remove(intent.pkg)
@@ -152,6 +160,29 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
         graph.prefs.setBuiltInTunnel(enabled)
         val running = graph.serverState.value as? ServerState.Running ?: return
         viewModelScope.launch { if (enabled) graph.tunnel.start(running.port) else graph.tunnel.stop() }
+    }
+
+    private fun saveNamedTunnel() {
+        val host = NamedTunnel.parseHostname(_state.value.namedHostInput)
+        val token = NamedTunnel.parseToken(_state.value.namedTokenInput)
+        when {
+            host == null -> _state.update { it.copy(namedError = "Invalid hostname") }
+            token == null -> _state.update { it.copy(namedError = "Invalid token") }
+            else -> {
+                setNamedTunnel(NamedTunnel(host, token))
+                closeNamedEditor()
+            }
+        }
+    }
+
+    private fun closeNamedEditor() =
+        _state.update { it.copy(editingNamed = false, namedHostInput = "", namedTokenInput = "", namedError = null) }
+
+    /** Restarts a running tunnel so the change applies right away. */
+    private fun setNamedTunnel(tunnel: NamedTunnel?) {
+        graph.tokens.setNamedTunnel(tunnel)
+        val running = graph.serverState.value as? ServerState.Running ?: return
+        if (graph.prefs.builtInTunnel.value) viewModelScope.launch { graph.tunnel.restart(running.port) }
     }
 
     private fun addPackage() {
