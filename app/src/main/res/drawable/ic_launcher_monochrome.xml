@@ -5,35 +5,34 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Drawn on a 108dp canvas and scaled to 86% so it sits inside the 66dp safe zone under any mask. -->
+    <!-- Drawn on a 108dp canvas and scaled to 86% around the centre: the phone sits exactly on the
+         centre and the arcs stay inside the 66dp safe zone under any mask. -->
     <group
-        android:pivotX="54.5"
-        android:pivotY="53.5"
+        android:pivotX="54"
+        android:pivotY="54"
         android:scaleX="0.86"
-        android:scaleY="0.86"
-        android:translateX="-0.5"
-        android:translateY="0.5">
+        android:scaleY="0.86">
         <!-- Phone body; the screen, speaker and home bar are holes (even-odd), so the background shows through. -->
         <path
-            android:pathData="M41,32 h18 a5,5 0 0 1 5,5 v40 a5,5 0 0 1 -5,5 h-18 a5,5 0 0 1 -5,-5 v-40 a5,5 0 0 1 5,-5 z M41,38 h18 a2,2 0 0 1 2,2 v32 a2,2 0 0 1 -2,2 h-18 a2,2 0 0 1 -2,-2 v-32 a2,2 0 0 1 2,-2 z M47,34.5 h6 a0.75,0.75 0 0 1 0,1.5 h-6 a0.75,0.75 0 0 1 0,-1.5 z M46,77.25 h8 a0.75,0.75 0 0 1 0,1.5 h-8 a0.75,0.75 0 0 1 0,-1.5 z"
+            android:pathData="M45,29 h18 a5,5 0 0 1 5,5 v40 a5,5 0 0 1 -5,5 h-18 a5,5 0 0 1 -5,-5 v-40 a5,5 0 0 1 5,-5 z M45,35 h18 a2,2 0 0 1 2,2 v32 a2,2 0 0 1 -2,2 h-18 a2,2 0 0 1 -2,-2 v-32 a2,2 0 0 1 2,-2 z M51,31.5 h6 a0.75,0.75 0 0 1 0,1.5 h-6 a0.75,0.75 0 0 1 0,-1.5 z M50,74.25 h8 a0.75,0.75 0 0 1 0,1.5 h-8 a0.75,0.75 0 0 1 0,-1.5 z"
             android:fillColor="#FF000000"
             android:fillType="evenOdd" />
         <!-- Tap target on the screen: the agent's finger. -->
         <path
-            android:pathData="M43.5,56 a6.5,6.5 0 1 0 13,0 a6.5,6.5 0 1 0 -13,0"
+            android:pathData="M47.5,53 a6.5,6.5 0 1 0 13,0 a6.5,6.5 0 1 0 -13,0"
             android:strokeColor="#FF000000"
             android:strokeWidth="2.2" />
         <path
-            android:pathData="M47.4,56 a2.6,2.6 0 1 0 5.2,0 a2.6,2.6 0 1 0 -5.2,0"
+            android:pathData="M51.4,53 a2.6,2.6 0 1 0 5.2,0 a2.6,2.6 0 1 0 -5.2,0"
             android:fillColor="#FF000000" />
         <!-- Signal arcs: driven remotely. -->
         <path
-            android:pathData="M63,29.5 a5.5,5.5 0 0 1 5.5,5.5"
+            android:pathData="M67,26.5 a5.5,5.5 0 0 1 5.5,5.5"
             android:strokeColor="#FF000000"
             android:strokeWidth="2.2"
             android:strokeLineCap="round" />
         <path
-            android:pathData="M63,25 a10,10 0 0 1 10,10"
+            android:pathData="M67,22 a10,10 0 0 1 10,10"
             android:strokeColor="#FF000000"
             android:strokeWidth="2.2"
             android:strokeLineCap="round" />
