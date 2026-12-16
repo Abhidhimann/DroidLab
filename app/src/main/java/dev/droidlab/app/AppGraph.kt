@@ -8,12 +8,16 @@ import dev.droidlab.app.device.DeviceController
 import dev.droidlab.app.device.SettingsAutomation
 import dev.droidlab.app.flow.FlowRunner
 import dev.droidlab.app.flow.RunStore
+import dev.droidlab.app.oauth.FileOAuthStore
+import dev.droidlab.app.oauth.LoginLimiter
+import dev.droidlab.app.oauth.OAuthServer
 import dev.droidlab.app.security.PackageAllowlist
 import dev.droidlab.app.security.TokenStore
 import dev.droidlab.app.security.UploadTickets
 import dev.droidlab.app.server.ServerState
 import dev.droidlab.app.tunnel.TunnelManager
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.io.File
 
 /** Hand-wired app singletons (no DI framework: the graph is small). */
 class AppGraph(context: Context) {
@@ -32,4 +36,6 @@ class AppGraph(context: Context) {
     val flows = FlowRunner(device, settingsAutomation, runs)
     val tunnel = TunnelManager(app) { tokens.namedTunnel.value }
     val uploadTickets = UploadTickets()
+    val oauth by lazy { OAuthServer(FileOAuthStore(File(app.filesDir, "oauth.json"))) }
+    val loginLimiter = LoginLimiter()
 }

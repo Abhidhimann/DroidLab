@@ -217,6 +217,8 @@ private fun TunnelStatus(state: LabState, onIntent: (LabIntent) -> Unit) {
                 TextButton(onClick = { onIntent(LabIntent.CopyMcpCommand) }) { Text("Copy MCP command") }
                 TextButton(onClick = { onIntent(LabIntent.CopyMcpJson) }) { Text("Copy MCP JSON") }
             }
+            Text("Claude app: add the connector URL as a custom connector; sign in with the token.", style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = { onIntent(LabIntent.CopyConnectorUrl) }) { Text("Copy connector URL") }
             Text("Live view: the screen in any browser, read-only, with its own token in the link.", style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { onIntent(LabIntent.CopyLiveView) }) { Text("Copy live view") }
