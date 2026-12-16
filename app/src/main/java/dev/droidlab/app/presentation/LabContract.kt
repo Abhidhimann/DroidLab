@@ -52,6 +52,7 @@ sealed interface LabIntent {
     data object CopyMcpCommand : LabIntent
     data object CopyMcpJson : LabIntent
     data object CopyLiveView : LabIntent
+    data object CopyTunnelLog : LabIntent
     data object ShareLiveView : LabIntent
     data object CopyViewToken : LabIntent
     data class SetBuiltInTunnel(val enabled: Boolean) : LabIntent

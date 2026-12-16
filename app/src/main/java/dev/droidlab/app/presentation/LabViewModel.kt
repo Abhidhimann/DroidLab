@@ -109,6 +109,7 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
                 copy("MCP JSON", prettyJson.encodeToString(JsonObject.serializer(), json), sensitive = true)
             }
             LabIntent.CopyLiveView -> liveViewUrl()?.let { copy("Live view link", it, sensitive = true) }
+            LabIntent.CopyTunnelLog -> copy("Tunnel log", graph.tunnel.log.value.joinToString("\n").ifEmpty { "(empty)" }, sensitive = false)
             LabIntent.ShareLiveView -> liveViewUrl()?.let { url ->
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)
                 emit(LabEffect.Launch(Intent.createChooser(send, "Share live view link")))

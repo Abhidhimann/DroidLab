@@ -201,7 +201,10 @@ private fun TunnelStatus(state: LabState, onIntent: (LabIntent) -> Unit) {
             if (state.isRunning) "Off" else "Starts with the server.",
             style = MaterialTheme.typography.bodyMedium,
         )
-        TunnelManager.State.Starting -> Text("Connecting to Cloudflare…", style = MaterialTheme.typography.bodyMedium)
+        TunnelManager.State.Starting -> {
+            Text("Connecting to Cloudflare…", style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = { onIntent(LabIntent.CopyTunnelLog) }) { Text("Copy tunnel log") }
+        }
         is TunnelManager.State.Running -> {
             Text(tunnel.url, fontFamily = FontFamily.Monospace, color = Ok, style = MaterialTheme.typography.bodyMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -222,12 +225,14 @@ private fun TunnelStatus(state: LabState, onIntent: (LabIntent) -> Unit) {
                 TextButton(onClick = { onIntent(LabIntent.CopyLiveView) }) { Text("Copy live view") }
                 TextButton(onClick = { onIntent(LabIntent.ShareLiveView) }) { Text("Share live view") }
             }
+            TextButton(onClick = { onIntent(LabIntent.CopyTunnelLog) }) { Text("Copy tunnel log") }
         }
         is TunnelManager.State.Failed -> {
             Text(tunnel.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             state.tunnelLog.forEach {
                 Text(it, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall)
             }
+            TextButton(onClick = { onIntent(LabIntent.CopyTunnelLog) }) { Text("Copy tunnel log") }
         }
     }
 }
