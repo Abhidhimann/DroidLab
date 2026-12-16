@@ -4,7 +4,16 @@ Each `## vX.Y.Z` section becomes the notes of the GitHub release with that tag.
 
 ## Unreleased
 
-Nothing yet.
+### Changed
+
+- **launch_app waits for the app.** It returns once the app is in front (polling every 250 ms, `timeout`
+  default 10 s) together with a short summary of the screen, so the agent no longer needs a `wait_for` and a
+  `hierarchy` call after every launch. `POST /launch` waits the same way and returns `ms` and `screen`.
+
+### Added
+
+- **`hierarchy summary=true`** (`GET /hierarchy?summary=true`): the visible text and tappable elements, one line
+  each with their center point, instead of the full tree. Much shorter, so quicker for the agent to read.
 
 ## v0.1.1
 

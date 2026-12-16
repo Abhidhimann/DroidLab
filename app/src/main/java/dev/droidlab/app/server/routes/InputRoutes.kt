@@ -61,8 +61,11 @@ fun Route.inputRoutes(graph: AppGraph) {
 
     post("/launch") {
         val pkg = call.requiredQuery("package")
-        device.exclusive { device.launch(pkg) }
-        call.respondOk()
+        val timeout = call.request.queryParameters["timeout"]?.let {
+            it.toLongOrNull()?.takeIf { t -> t in 0..30_000 } ?: throw LabException.badRequest("timeout must be 0..30000 ms")
+        } ?: 10_000L
+        val (ms, screen) = device.exclusive { device.launchAndWait(pkg, timeout) }
+        call.respondOk(mapOf("ms" to ms, "screen" to screen))
     }
 
     post("/stop") {

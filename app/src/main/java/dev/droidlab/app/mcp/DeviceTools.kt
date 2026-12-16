@@ -30,12 +30,16 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import java.io.ByteArrayOutputStream
 import java.util.Base64
+import java.util.Locale
 
 private const val MAX_FLOW_CHARS = 1024 * 1024
+private const val LAUNCH_TIMEOUT_MS = 10_000L
+private const val MAX_LAUNCH_TIMEOUT_MS = 30_000L
 
 /**
  * The MCP tools: the same actions as the REST routes, through the same [AppGraph] calls, so the allowlist,
@@ -83,9 +87,14 @@ fun deviceTools(context: Context, graph: AppGraph): List<McpTool> {
             name = "hierarchy",
             description = "The UI tree of the allowlisted app on screen, Maestro-style: each node has attributes (text, " +
                 "accessibilityText, hintText, resource-id, class, bounds \"[l,t][r,b]\", enabled, checked, focused, …) and children.",
-            inputSchema = schema(),
+            inputSchema = schema(
+                "summary" to prop("boolean", "true: just the visible text and tappable elements, one line each (much shorter)"),
+            ),
             readOnly = true,
-        ) { McpResult.text(LabJson.encodeToString(JsonElement.serializer(), device.exclusive { device.hierarchy() })) },
+        ) { args ->
+            if (args.bool("summary")) McpResult.text(device.exclusive { device.summary() })
+            else McpResult.text(LabJson.encodeToString(JsonElement.serializer(), device.exclusive { device.hierarchy() }))
+        },
 
         McpTool(
             name = "tap",
@@ -162,12 +171,18 @@ fun deviceTools(context: Context, graph: AppGraph): List<McpTool> {
 
         McpTool(
             name = "launch_app",
-            description = "Starts an allowlisted app's launcher activity in a fresh task.",
-            inputSchema = schema(pkg, required = listOf("package")),
+            description = "Starts an allowlisted app's launcher activity in a fresh task and waits until it is in front. " +
+                "Returns what is on screen (as hierarchy summary=true), so no separate wait or look is needed.",
+            inputSchema = schema(
+                pkg,
+                "timeout" to prop("integer", "ms to wait for the app to come to the front (default 10000, max 30000)"),
+                required = listOf("package"),
+            ),
         ) { args ->
             val p = args.string("package")
-            device.exclusive { device.launch(p) }
-            McpResult.text("launched $p")
+            val timeout = (args.number("timeout")?.toLong() ?: LAUNCH_TIMEOUT_MS).coerceIn(0, MAX_LAUNCH_TIMEOUT_MS)
+            val (ms, screen) = device.exclusive { device.launchAndWait(p, timeout) }
+            McpResult.text("launched $p; in front after ${"%.1f".format(Locale.ROOT, ms / 1000.0)}s\n\nScreen:\n$screen")
         },
 
         McpTool(
@@ -293,6 +308,12 @@ private fun <T> JsonObject.decode(serializer: KSerializer<T>): T = try {
 private fun JsonObject.string(name: String): String =
     (this[name] as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
         ?: throw LabException.badRequest("missing \"$name\"")
+
+private fun JsonObject.bool(name: String): Boolean = when (val v = this[name]) {
+    null -> false
+    is JsonPrimitive -> v.takeIf { !it.isString }?.booleanOrNull ?: throw LabException.badRequest("\"$name\" must be true or false")
+    else -> throw LabException.badRequest("\"$name\" must be true or false")
+}
 
 private fun JsonObject.number(name: String): Double? = when (val v = this[name]) {
     null -> null

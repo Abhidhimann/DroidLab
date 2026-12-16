@@ -33,9 +33,10 @@ object AgentGuide {
         1. status: accessibility on, screen on and unlocked, your package in the allowlist.
         2. install_apk: returns a one-time URL; upload the APK with the curl command it gives (from your shell).
            Updates install silently only when every build is signed with the same key (else signature_mismatch).
-        3. launch_app, then wait_for a text that proves the screen loaded.
-        4. tap / type_text / swipe / press_key. Check results with hierarchy (text, cheap, best for finding
-           selectors) or screenshot (an image; use it for layout and visuals).
+        3. launch_app: it waits until the app is in front and returns what is on screen.
+        4. tap / type_text / swipe / press_key. Check results with hierarchy summary=true (a few lines: the
+           visible text and tappable elements), the full hierarchy (ids, bounds, state; for selectors) or
+           screenshot (an image; use it for layout and visuals).
         5. For repeatable checks use run_flow with a Maestro-style YAML flow; get its screenshots with
            run_artifact.
 
