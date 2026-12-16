@@ -46,6 +46,20 @@ it again. In Windows PowerShell, leave out `2>/dev/null` (the removal then just 
 
 **Other MCP clients** (Cursor, Codex, …): **Copy MCP JSON** gives the `mcpServers` entry they take.
 
+**Claude app (custom connector).** Claude calls the phone directly and signs in with OAuth, so there's no token
+to paste into settings:
+
+1. Use a [named tunnel](#named-tunnel). A quick-tunnel URL changes on every restart, and each new URL means
+   adding the connector again.
+2. In DroidLab, **Copy connector URL** (`https://<your hostname>/mcp`).
+3. In Claude's settings, **Add custom connector**, paste the URL and connect.
+4. A DroidLab sign-in page opens: paste your DroidLab token (**Copy token**) and tap **Allow**.
+
+Claude Code can sign in the same way instead of sending the token in a header:
+`claude mcp add --transport http --scope user droidlab https://<your hostname>/mcp`, then `/mcp` → droidlab →
+authenticate. A sign-in stays valid while it's used at least once a month. **Rotate** signs every connector out,
+and five wrong tokens lock the sign-in page for 10 minutes.
+
 **Claude Code on the web.** Environment settings → *Network access* → *Custom* → add `*.trycloudflare.com` with
 "Also include default list" ticked; *Environment variables* → paste the two lines from **Copy .env**:
 
@@ -212,6 +226,12 @@ appId: com.example.shop
 ```
 
 ## Security model
+
+- **OAuth sign-in for `/mcp`** follows the MCP authorization spec: PKCE (S256) only, exact registered redirect
+  URIs (https, or http on localhost), single-use codes valid for a minute, access tokens for an hour, refresh
+  tokens for 30 days and rotated on every use. Tokens are stored as SHA-256 hashes, bound to the MCP URL they
+  were issued for, and good for `/mcp` only. The sign-in page asks for the DroidLab token, so only its owner can
+  approve a connector.
 
 - The server binds 127.0.0.1 only; the tunnel is the only way in, and it is off until the owner starts it.
 - 32-byte random tokens, AES-GCM encrypted with an Android Keystore key, compared in constant time, never logged.

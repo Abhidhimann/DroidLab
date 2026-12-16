@@ -52,7 +52,8 @@ Agent:  install_apk → launch_app → tap "Add to cart" ×2 → hierarchy → s
    ```sh
    claude mcp remove --scope user droidlab 2>/dev/null; claude mcp add --transport http --scope user droidlab https://<random>.trycloudflare.com/mcp --header "Authorization: Bearer <token>"
    ```
-   For Claude Code on the web and other clients, see [Connect an agent](docs/GUIDE.md#connect-an-agent).
+   In the Claude app, add the **connector URL** as a custom connector instead. For Claude Code on the web and
+   other clients, see [Connect an agent](docs/GUIDE.md#connect-an-agent).
 3. **Ask:** in any project, say *"install the debug build on the phone and check the login screen"*.
 
 ## What your agent can do

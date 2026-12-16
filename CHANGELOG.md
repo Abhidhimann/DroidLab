@@ -4,7 +4,10 @@ Each `## vX.Y.Z` section becomes the notes of the GitHub release with that tag.
 
 ## Unreleased
 
-Nothing yet.
+- **Claude custom connectors**: `/mcp` now supports OAuth sign-in as the MCP authorization spec describes, so the
+  phone can be added in the Claude app as a custom connector and Claude calls it directly. **Copy connector URL**
+  gives the address; the sign-in page asks for your DroidLab token. The bearer token keeps working for Claude
+  Code, scripts and other clients, and **Rotate** signs every connector out.
 
 ## v0.1.1
 

@@ -78,7 +78,8 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
             LabIntent.RotateToken -> {
                 graph.tokens.rotate()
                 graph.uploadTickets.clear()
-                emit(LabEffect.Toast("Both tokens rotated; links and .env lines handed out so far no longer work"))
+                graph.oauth.revokeTokens()
+                emit(LabEffect.Toast("Both tokens rotated; links, .env lines and connector sign-ins so far no longer work"))
             }
             LabIntent.CopyTunnelCommand -> copy("Tunnel command", _state.value.tunnelCommand, sensitive = false)
             LabIntent.CopyTunnelUrl -> tunnelUrl()?.let { copy("DEVICE_LAB_URL", it, sensitive = false) }
@@ -108,6 +109,7 @@ class LabViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 copy("MCP JSON", prettyJson.encodeToString(JsonObject.serializer(), json), sensitive = true)
             }
+            LabIntent.CopyConnectorUrl -> tunnelUrl()?.let { copy("Connector URL", "$it/mcp", sensitive = false) }
             LabIntent.CopyLiveView -> liveViewUrl()?.let { copy("Live view link", it, sensitive = true) }
             LabIntent.ShareLiveView -> liveViewUrl()?.let { url ->
                 val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url)

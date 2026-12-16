@@ -45,6 +45,7 @@ val ENDPOINTS = listOf(
     "GET /guide (how to drive the phone, as text)",
     "GET /view (owner's live view page, no auth)",
     "GET /view/status, GET /view/screenshot?scale= (view token or bearer token)",
+    "OAuth for /mcp (no auth): GET /.well-known/oauth-protected-resource[/mcp], GET /.well-known/oauth-authorization-server, POST /register, GET|POST /authorize, POST /token",
 )
 
 /** What callers may learn about the foreground app: allowlisted apps by name, system screens by kind, others not at all. */

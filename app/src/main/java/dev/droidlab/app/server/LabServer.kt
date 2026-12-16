@@ -10,7 +10,11 @@ import dev.droidlab.app.server.routes.infoRoutes
 import dev.droidlab.app.server.routes.inputRoutes
 import dev.droidlab.app.server.routes.MCP_LOG_LABEL
 import dev.droidlab.app.server.routes.installRoutes
+import dev.droidlab.app.server.routes.isOAuthPublic
+import dev.droidlab.app.server.routes.mcpResource
 import dev.droidlab.app.server.routes.mcpRoutes
+import dev.droidlab.app.server.routes.oauthRoutes
+import dev.droidlab.app.server.routes.protectedResourceMetadataUrl
 import dev.droidlab.app.server.routes.screenRoutes
 import dev.droidlab.app.server.routes.viewRoutes
 import io.ktor.http.HttpHeaders
@@ -26,12 +30,14 @@ import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.path
 import io.ktor.server.request.uri
+import io.ktor.server.response.header
 import io.ktor.server.routing.routing
 import kotlinx.coroutines.CancellationException
 
 /**
  * The HTTP API, bound to 127.0.0.1 only: the tunnel connects locally, so nothing on the Wi-Fi
- * network can reach it. Every route except `GET /` needs `Authorization: Bearer <token>`.
+ * network can reach it. Every route except `GET /`, the live view page and the OAuth sign-in routes needs
+ * `Authorization: Bearer <token>`. `/mcp` also takes an OAuth access token (Claude's custom connectors).
  */
 class LabServer(private val context: Context, private val graph: AppGraph) {
 
@@ -80,7 +86,7 @@ class LabServer(private val context: Context, private val graph: AppGraph) {
                         CallLog.Entry(
                             timeMillis = started,
                             method = call.request.httpMethod.value,
-                            path = (call.attributes.getOrNull(MCP_LOG_LABEL)?.let { "/mcp $it" } ?: redactTickets(call.request.uri))
+                            path = (call.attributes.getOrNull(MCP_LOG_LABEL)?.let { "/mcp $it" } ?: logPath(call.request.path(), call.request.uri))
                                 .take(200).replace(NON_PRINTABLE, "?"),
                             status = status,
                             durationMs = System.currentTimeMillis() - started,
@@ -94,14 +100,21 @@ class LabServer(private val context: Context, private val graph: AppGraph) {
             val path = call.request.path()
             val open = (call.request.httpMethod == HttpMethod.Get && (path == "/" || path == "/view")) ||
                 // The one-time upload ticket in the path is the credential; the route redeems it before reading the body.
-                (call.request.httpMethod == HttpMethod.Post && UPLOAD_PATH.matches(path))
+                (call.request.httpMethod == HttpMethod.Post && UPLOAD_PATH.matches(path)) ||
+                isOAuthPublic(call.request.httpMethod, path)
             if (!open) {
                 val header = call.request.headers[HttpHeaders.Authorization].orEmpty()
                 val token = header.removePrefix("Bearer ").takeIf { header.startsWith("Bearer ") }
                 // The read-only view token is good for the live view's data routes only.
                 val ok = token != null &&
-                    (graph.tokens.matches(token) || (path.startsWith("/view/") && graph.tokens.matchesView(token)))
+                    (graph.tokens.matches(token) || (path.startsWith("/view/") && graph.tokens.matchesView(token)) ||
+                        // An OAuth access token is good for the MCP endpoint only, and only at the address it was issued for.
+                        (path == "/mcp" && graph.oauth.checkAccess(token, mcpResource(call, graph))))
                 if (!ok) {
+                    // MCP authorization: the 401 tells an OAuth client where to start signing in.
+                    if (path == "/mcp") {
+                        call.response.header(HttpHeaders.WWWAuthenticate, "Bearer resource_metadata=\"${protectedResourceMetadataUrl(call, graph)}\"")
+                    }
                     call.respondError(401, "unauthorized", "missing or wrong bearer token")
                     finish()
                 }
@@ -116,11 +129,13 @@ class LabServer(private val context: Context, private val graph: AppGraph) {
             flowRoutes(graph)
             viewRoutes(context, graph)
             mcpRoutes(context, graph)
+            oauthRoutes(graph)
         }
     }
 
-    /** The call log is shown on screen and in the live view: one-time upload tickets don't belong there. */
-    private fun redactTickets(uri: String) = uri.replace(Regex("^/install/upload/[^?]*"), "/install/upload/***")
+    /** The call log is shown on screen and in the live view: one-time upload tickets and OAuth parameters don't belong there. */
+    private fun logPath(path: String, uri: String) =
+        if (path == "/authorize") path else uri.replace(Regex("^/install/upload/[^?]*"), "/install/upload/***")
 
     private companion object {
         const val TAG = "LabServer"

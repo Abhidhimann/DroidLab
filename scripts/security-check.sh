@@ -72,6 +72,50 @@ echo "$R" | grep -q '"isError":true' && check "MCP run_artifact traversal" refus
 R=$(mcp '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tap","arguments":{"x":1e999,"y":1}}}')
 echo "$R" | grep -q '"isError":true' && check "MCP tap x=1e999" refused refused || check "MCP tap x=1e999" refused "$(echo "$R" | head -c 100)"
 
+echo "== OAuth (MCP connectors) =="
+j() { python3 -c "import json,sys; d=json.load(sys.stdin); print(d$1)" 2>/dev/null; }
+enc() { python3 -c "import sys,urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=''))" "$1"; }
+H=$(curl -s -m 30 -o /dev/null -D - -X POST "$U/mcp" -d '{}' | tr -d '\r' | grep -i '^www-authenticate:')
+check "401 points to sign-in metadata" yes "$(echo "$H" | grep -q 'resource_metadata="http[^"]*/.well-known/oauth-protected-resource/mcp"' && echo yes || echo no)"
+check "resource metadata (no token)"   "$U/mcp" "$(curl -s "$U/.well-known/oauth-protected-resource/mcp" | j "['resource']")"
+check "server metadata: PKCE S256"     "['S256']" "$(curl -s "$U/.well-known/oauth-authorization-server" | j "['code_challenge_methods_supported']")"
+check "register, http redirect"        400 "$(code -X POST -H 'Content-Type: application/json' "$U/register" -d '{"redirect_uris":["http://evil.example/cb"]}')"
+check "register, not JSON"             400 "$(code -X POST "$U/register" -d 'x')"
+CB=https://client.example/cb
+CID=$(curl -s -X POST -H 'Content-Type: application/json' "$U/register" \
+  -d "{\"redirect_uris\":[\"$CB\"],\"token_endpoint_auth_method\":\"none\",\"client_name\":\"security-check\"}" | j "['client_id']")
+check "register a client"              yes "$([ -n "$CID" ] && echo yes || echo no)"
+VER=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
+CH=$(python3 -c "import base64,hashlib,sys; print(base64.urlsafe_b64encode(hashlib.sha256(sys.argv[1].encode()).digest()).rstrip(b'=').decode())" "$VER")
+Q="response_type=code&client_id=$CID&redirect_uri=$(enc $CB)&code_challenge=$CH&code_challenge_method=S256&state=st1&resource=$(enc "$U/mcp")"
+check "authorize, unknown client"      400 "$(code "$U/authorize?response_type=code&client_id=nope&redirect_uri=$(enc $CB)")"
+check "authorize, unregistered redirect" 400 "$(code "$U/authorize?${Q/$(enc $CB)/$(enc https://evil.example/cb)}")"
+check "authorize, plain PKCE"          302 "$(code "$U/authorize?${Q/S256/plain}")"
+check "sign-in page"                   200 "$(code "$U/authorize?$Q")"
+check "sign-in page can't be framed"   yes "$(curl -s -o /dev/null -D - "$U/authorize?$Q" | grep -qi '^x-frame-options: DENY' && echo yes || echo no)"
+check "sign-in, wrong token"           401 "$(code -X POST "$U/authorize" -d "$Q&token=wrong&action=allow")"
+signin() { curl -s -o /dev/null -w '%{redirect_url}' -X POST "$U/authorize" -d "$Q&token=$T&action=allow"; }
+codeof() { python3 -c "import sys,urllib.parse as u; q=u.parse_qs(u.urlparse(sys.argv[1]).query); print(q.get('code',[''])[0] if q.get('state')==['st1'] else '')" "$1"; }
+CODE1=$(codeof "$(signin)"); CODE2=$(codeof "$(signin)")
+check "sign-in redirects with code"    yes "$([ -n "$CODE1" ] && [ -n "$CODE2" ] && echo yes || echo no)"
+check "deny -> access_denied"          yes "$(curl -s -o /dev/null -w '%{redirect_url}' -X POST "$U/authorize" -d "$Q&action=deny" | grep -q 'error=access_denied' && echo yes || echo no)"
+tok() { curl -s -X POST "$U/token" -d "$1"; }
+check "token, wrong PKCE verifier"     400 "$(code -X POST "$U/token" -d "grant_type=authorization_code&client_id=$CID&code=$CODE1&code_verifier=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')")"
+check "token, code after failed try"   400 "$(code -X POST "$U/token" -d "grant_type=authorization_code&client_id=$CID&code=$CODE1&code_verifier=$VER")"
+R=$(tok "grant_type=authorization_code&client_id=$CID&code=$CODE2&code_verifier=$VER&redirect_uri=$(enc $CB)")
+AT=$(echo "$R" | j "['access_token']"); RT=$(echo "$R" | j "['refresh_token']")
+check "token exchange"                 yes "$([ -n "$AT" ] && [ -n "$RT" ] && echo yes || echo no)"
+check "code reused"                    400 "$(code -X POST "$U/token" -d "grant_type=authorization_code&client_id=$CID&code=$CODE2&code_verifier=$VER")"
+OA="Authorization: Bearer $AT"
+check "MCP with OAuth token"           14 "$(curl -s -X POST -H "$OA" "$U/mcp" -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | j "['result']['tools'].__len__()")"
+check "OAuth token on /status"         401 "$(code -H "$OA" "$U/status")"
+check "OAuth token on /view/status"    401 "$(code -H "$OA" "$U/view/status")"
+check "OAuth token in query"           401 "$(code -X POST "$U/mcp?access_token=$AT" -d '{"jsonrpc":"2.0","id":1,"method":"ping"}')"
+R=$(tok "grant_type=refresh_token&client_id=$CID&refresh_token=$RT")
+AT2=$(echo "$R" | j "['access_token']")
+check "refresh gives a working token"  200 "$(code -X POST -H "Authorization: Bearer $AT2" "$U/mcp" -d '{"jsonrpc":"2.0","id":1,"method":"ping"}')"
+check "refresh token reused"           400 "$(code -X POST "$U/token" -d "grant_type=refresh_token&client_id=$CID&refresh_token=$RT")"
+
 echo "== path traversal =="
 check "/runs/../token"                404 "$(code --path-as-is -H "$A" "$U/runs/../token")"
 check "/runs/..%2F..%2Fshared_prefs"  404 "$(code --path-as-is -H "$A" "$U/runs/..%2F..%2Fshared_prefs/droidlab_allowlist.xml")"
@@ -156,7 +200,13 @@ if [ -n "${ANDROID_SERIAL:-}" ] && command -v adb >/dev/null; then
   echo "   listening TCP sockets (expect only 127.0.0.1 and cloudflared's metrics port):"
   adb shell ss -ltn 2>/dev/null | grep LISTEN | grep -v ':5555' | awk '{print "     " $4}'
   adb logcat -d 2>/dev/null | grep -q -- "$T" && check "token in logcat" absent PRESENT || check "token in logcat" absent absent
+  adb logcat -d 2>/dev/null | grep -q -- "${RT:-none}" && check "OAuth token in logcat" absent PRESENT || check "OAuth token in logcat" absent absent
 fi
+
+# Last: it locks the sign-in page for 10 minutes.
+echo "== OAuth sign-in rate limit =="
+for _ in 1 2 3 4 5 6; do [ "$(code -X POST "$U/authorize" -d "$Q&token=wrong&action=allow")" = 429 ] && break; done
+check "right token after 5 wrong ones" 429 "$(code -X POST "$U/authorize" -d "$Q&token=$T&action=allow")"
 
 echo; echo "RESULT: $PASS passed, $FAIL failed"
 [ $FAIL = 0 ]
