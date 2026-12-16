@@ -6,6 +6,7 @@ import dev.droidlab.app.server.respondJson
 import io.ktor.http.ContentType
 import io.ktor.server.response.header
 import io.ktor.server.response.respondBytes
+import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 
@@ -13,7 +14,8 @@ fun Route.screenRoutes(graph: AppGraph) {
     val device = graph.device
 
     get("/hierarchy") {
-        call.respondJson(device.exclusive { device.hierarchy() })
+        if (call.request.queryParameters["summary"] == "true") call.respondText(device.exclusive { device.summary() })
+        else call.respondJson(device.exclusive { device.hierarchy() })
     }
 
     get("/screenshot") {

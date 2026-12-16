@@ -122,6 +122,9 @@ class DeviceController(private val context: Context, private val allowlist: Pack
         return UiTreeBuilder.build(allowedWindowRoots(service).reversed())
     }
 
+    /** [hierarchy] as a few readable lines (see [ScreenSummary]). */
+    suspend fun summary(): String = ScreenSummary.of(hierarchy())
+
     /**
      * The screenshot covers the whole display, so other apps' windows are a problem: another app's window
      * (split screen, PiP, bubbles) is refused, and windows that aren't ours to read (a heads-up notification,
@@ -300,6 +303,31 @@ class DeviceController(private val context: Context, private val allowlist: Pack
         service.startActivity(intent)
     }
 
+    /**
+     * [launch], then waits until [pkg] is in front and has drawn something readable, so the agent's next
+     * call doesn't need its own wait. Returns how long that took (ms) and the screen's [summary].
+     */
+    suspend fun launchAndWait(pkg: String, timeoutMs: Long): Pair<Long, String> {
+        val start = SystemClock.elapsedRealtime()
+        launch(pkg)
+        val deadline = start + timeoutMs
+        while (foregroundPackage() != pkg) {
+            if (SystemClock.elapsedRealtime() >= deadline) {
+                val hint = systemScreen(foregroundPackage())?.let { "; $it is in front" }.orEmpty()
+                throw LabException.timeout("$pkg did not come to the front within ${timeoutMs}ms$hint")
+            }
+            delay(POLL_MS)
+        }
+        // The first frame is often a splash or an empty container: give it a moment to show text.
+        val settleBy = minOf(deadline, SystemClock.elapsedRealtime() + SETTLE_MS)
+        var screen = summary()
+        while (screen == ScreenSummary.EMPTY && SystemClock.elapsedRealtime() < settleBy) {
+            delay(POLL_MS)
+            screen = summary()
+        }
+        return (SystemClock.elapsedRealtime() - start) to screen
+    }
+
     // endregion
 
     companion object {
@@ -309,6 +337,7 @@ class DeviceController(private val context: Context, private val allowlist: Pack
 
         private const val POLL_MS = 250L
         private const val FOREGROUND_ATTEMPTS = 4
+        private const val SETTLE_MS = 2_000L
         private const val MAX_DEPTH = 200
     }
 }

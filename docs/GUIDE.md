@@ -168,11 +168,11 @@ Every route except `GET /`, the `GET /view` page and the one-time upload URL nee
 | `GET /` | | endpoint list, version (no auth) |
 | `GET /status` | | accessibility, foreground (`"other"`, or `"system: …"` for a blocking system screen), busy, battery, tunnel, screen, allowlist |
 | `GET /devices` | | `[{"serial":"droidlab","model","sdk","screen":"1080x2400","accessibility"}]` |
-| `GET /hierarchy` | | Maestro-style tree: `attributes` (`text`, `accessibilityText`, `hintText`, `resource-id`, `class`, `bounds`, string booleans) + `children` |
+| `GET /hierarchy` | `?summary=true` | Maestro-style tree: `attributes` (`text`, `accessibilityText`, `hintText`, `resource-id`, `class`, `bounds`, string booleans) + `children`; with `summary=true`, plain text: visible text and tappable elements, one per line |
 | `GET /screenshot` | `?scale=0.5` | `image/png`; `X-DroidLab-Redacted: n` when system windows were blacked out; `X-DroidLab-Blank: true` when all black |
 | `POST /install` | raw APK | `{"ok":true,"package","versionCode","versionName"}` |
 | `POST /install/chunk` | `?id=<id>&index=<n>`, ≤ 16 MB part | then `POST /install/commit?id=<id>` (for builds near the tunnel's ~100 MB request limit) |
-| `POST /launch` | `?package=` | fresh task of the launcher activity |
+| `POST /launch` | `?package=`, `timeout` (ms, default 10000) | fresh task of the launcher activity; waits until it is in front and returns `ms` and `screen` (the summary) |
 | `POST /stop`, `POST /clear` | `?package=` | force-stop / clear storage via Settings |
 | `POST /tap` | `{"x":540,"y":1200}` or `{"text":"Save","index":0,"timeout":5000}` or `{"id":".*:id/save"}` | waits up to `timeout` for the element |
 | `POST /type` | `{"text":"Lays","erase":false}` | appends to the focused field; `erase` replaces |
